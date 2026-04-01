@@ -54,26 +54,113 @@ def extract_ratings_from_zip(zip_path: Path) -> list[dict]:
             ]
 
 
+# ── Color helpers ─────────────────────────────────────────────────────────────
+
+_ORANGE = (242, 116,  5)   # #F27405
+_WHITE  = (255, 255, 255)  # #FFFFFF
+_GREEN  = (  0, 176, 33)   # #00B021
+
+
+def _lerp_rgb(a, b, t):
+    t = max(0.0, min(1.0, t))
+    return tuple(int(a[i] + t * (b[i] - a[i])) for i in range(3))
+
+
+def _to_hex(rgb):
+    return "#{:02X}{:02X}{:02X}".format(*rgb)
+
+
+def _text_color(bg_rgb):
+    # Relative luminance — use dark text on light backgrounds
+    r, g, b = (c / 255 for c in bg_rgb)
+    lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    return "#1A2330" if lum > 0.45 else "#E8EEF3"
+
+
+def _rating_cell(val):
+    """orange(0.5) → white(2.5) → green(5.0)"""
+    if pd.isna(val):
+        return ""
+    v = max(0.5, min(5.0, float(val)))
+    if v <= 2.5:
+        bg = _lerp_rgb(_ORANGE, _WHITE, (v - 0.5) / 2.0)
+    else:
+        bg = _lerp_rgb(_WHITE, _GREEN, (v - 2.5) / 2.5)
+    return f"background-color: {_to_hex(bg)}; color: {_text_color(bg)}"
+
+
+def _make_diff_styler(min_val, max_val):
+    def _diff_cell(val):
+        """orange(min) → white(0) → green(max)"""
+        if pd.isna(val):
+            return ""
+        v = float(val)
+        if v < 0 and min_val < 0:
+            bg = _lerp_rgb(_WHITE, _ORANGE, v / min_val)
+        elif v > 0 and max_val > 0:
+            bg = _lerp_rgb(_WHITE, _GREEN, v / max_val)
+        else:
+            bg = _WHITE
+        return f"background-color: {_to_hex(bg)}; color: {_text_color(bg)}"
+    return _diff_cell
+
+
+_STATUS_ICONS = {
+    "success":     "✅ success",
+    "failed":      "❌ failed",
+    "pending":     "⏳ pending",
+    "not_scraped": "⏳ pending",
+}
+
+_STATUS_STYLE = {
+    "✅ success": "color: #00B021; font-weight: 600",
+    "❌ failed":  "color: #E05555; font-weight: 600",
+    "⏳ pending": "color: #F27405; font-weight: 600",
+}
+
+
 def rows_to_df(rows) -> pd.DataFrame:
     if not rows:
         return pd.DataFrame()
     df = pd.DataFrame([dict(r) for r in rows])
-    # Rename for display
+    df["scrape_status"] = df["scrape_status"].map(
+        lambda v: _STATUS_ICONS.get(str(v), str(v))
+    )
     df = df.rename(columns={
-        "movie_name": "Movie",
-        "input_url": "Input URL",
-        "letterboxd_url": "Letterboxd URL",
-        "my_rating": "My Rating",
-        "average_rating": "Avg Rating",
-        "rating_difference": "Difference",
-        "rating_count": "# Ratings",
-        "review_count": "# Reviews",
-        "scrape_status": "Status",
-        "error_message": "Error",
+        "movie_name":          "Movie",
+        "input_url":           "Input URL",
+        "letterboxd_url":      "Letterboxd URL",
+        "my_rating":           "My Rating",
+        "average_rating":      "Avg Rating",
+        "rating_difference":   "Difference",
+        "rating_count":        "# Ratings",
+        "review_count":        "# Reviews",
+        "scrape_status":       "Status",
+        "error_message":       "Error",
         "my_rating_synced_at": "Synced At",
-        "avg_scraped_at": "Avg Scraped At",
+        "avg_scraped_at":      "Avg Scraped At",
     })
     return df
+
+
+def style_table(df: pd.DataFrame):
+    diff_min = df["Difference"].min()
+    diff_max = df["Difference"].max()
+    diff_styler = _make_diff_styler(diff_min, diff_max)
+
+    return (
+        df.style
+        .format({
+            "My Rating":  "{:.1f}",
+            "Avg Rating": "{:.2f}",
+            "Difference": "{:.2f}",
+            "# Ratings":  "{:,.0f}",
+            "# Reviews":  "{:,.0f}",
+        }, na_rep="")
+        .map(_rating_cell, subset=["My Rating", "Avg Rating"])
+        .map(diff_styler,  subset=["Difference"])
+        .map(lambda v: _STATUS_STYLE.get(str(v), ""), subset=["Status"])
+    )
 
 
 # ── Page setup ────────────────────────────────────────────────────────────────
@@ -271,20 +358,16 @@ st.divider()
 rows = get_all(conn)
 if rows:
     df = rows_to_df(rows)
-
-    # Display columns — hide raw URLs and timestamps from the main view
     display_cols = ["Movie", "My Rating", "Avg Rating", "Difference", "# Ratings", "# Reviews", "Status"]
+    view = df[display_cols].copy()
+    # Ensure numeric columns are float so Styler formats/colors them correctly
+    for col in ["My Rating", "Avg Rating", "Difference", "# Ratings", "# Reviews"]:
+        view[col] = pd.to_numeric(view[col], errors="coerce")
+
     st.dataframe(
-        df[display_cols],
+        style_table(view),
         use_container_width=True,
         hide_index=True,
-        column_config={
-            "My Rating": st.column_config.NumberColumn(format="%.1f"),
-            "Avg Rating": st.column_config.NumberColumn(format="%.2f"),
-            "Difference": st.column_config.NumberColumn(format="%.2f"),
-            "# Ratings": st.column_config.NumberColumn(format="%d"),
-            "# Reviews": st.column_config.NumberColumn(format="%d"),
-        },
     )
     st.caption(f"{len(df)} movies total · {df['Avg Rating'].notna().sum()} with average ratings")
 else:
