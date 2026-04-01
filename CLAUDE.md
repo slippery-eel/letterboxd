@@ -2,7 +2,14 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Running the scripts
+## Running the app
+
+```bash
+# Launch the UI (opens at http://localhost:8501)
+python -m streamlit run app.py
+```
+
+## Running the CLI scripts (still work independently)
 
 ```bash
 # 1. Refresh movies_input.csv from Letterboxd export (opens real browser, watches ~/Downloads)
