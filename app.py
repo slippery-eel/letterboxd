@@ -121,8 +121,16 @@ def rows_to_df(rows) -> pd.DataFrame:
     df["scrape_status"] = df["scrape_status"].map(
         lambda v: _STATUS_ICONS.get(str(v), str(v))
     )
+    # Embed movie name in URL hash so LinkColumn can display it as the link label.
+    # Regex display_text="#n=(.+)$" extracts the name; # chars in titles are stripped.
+    def _movie_link(row):
+        url = row.get("letterboxd_url") or ""
+        name = str(row.get("movie_name") or "").replace("#", "")
+        return f"{url}#n={name}" if url else ""
+    df["movie_link"] = df.apply(_movie_link, axis=1)
+
     df = df.rename(columns={
-        "movie_name":          "Movie",
+        "movie_link":          "Movie",
         "input_url":           "Input URL",
         "letterboxd_url":      "Letterboxd URL",
         "my_rating":           "My Rating",
@@ -370,6 +378,12 @@ if rows:
         use_container_width=True,
         hide_index=True,
         height=600,
+        column_config={
+            "Movie": st.column_config.LinkColumn(
+                "Movie",
+                display_text=r"#n=(.+)$",
+            ),
+        },
     )
     st.caption(f"{len(df)} movies total · {df['Avg Rating'].notna().sum()} with average ratings")
 else:
