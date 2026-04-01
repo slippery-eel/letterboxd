@@ -9,6 +9,7 @@ import io
 import subprocess
 import time
 import zipfile
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -84,9 +85,12 @@ conn = init_db(DB_PATH)
 
 synced = last_synced_at(conn)
 if synced:
-    st.caption(f"My ratings last synced: {synced[:19].replace('T', ' ')} UTC")
+    utc_dt = datetime.fromisoformat(synced).replace(tzinfo=timezone.utc)
+    local_dt = utc_dt.astimezone()
+    synced_str = local_dt.strftime("%d %b %Y at %I:%M %p").lstrip("0")
+    st.info(f"**My ratings last synced:** {synced_str}", icon="🕐")
 else:
-    st.caption("No data yet — click **Sync my ratings** to get started.")
+    st.warning("No data yet — click **Sync my ratings** to get started.", icon="👋")
 
 # ── Action buttons ────────────────────────────────────────────────────────────
 
@@ -110,21 +114,48 @@ progress_bar = st.empty()
 
 if sync_clicked:
     existing_zips = {f for f in DOWNLOADS_DIR.glob("letterboxd-*.zip")}
-    status_box.info("Opening your browser to the Letterboxd export page… Log in if needed, then click **Export**.")
     open_browser(EXPORT_URL)
+    status_box.info(
+        "**Step 1 done** — your browser is opening Letterboxd's export page.\n\n"
+        "**Step 2** — log in if needed, then click the **Export your data** button on that page.\n\n"
+        "**Step 3** — come back here. This page will update automatically once the file downloads.",
+        icon="👆",
+    )
 
-    with st.spinner("Waiting for ZIP download (up to 5 minutes)…"):
-        zip_path = wait_for_zip(existing_zips, timeout=300)
+    # Live countdown so the user knows the app is actively waiting
+    deadline = time.time() + 300
+    zip_path = None
+    while time.time() < deadline:
+        current = {f for f in DOWNLOADS_DIR.glob("letterboxd-*.zip")}
+        new = [f for f in (current - existing_zips) if f.suffix == ".zip"]
+        if new:
+            zip_path = sorted(new, key=lambda f: f.stat().st_mtime)[-1]
+            break
+        elapsed = int(time.time() - (deadline - 300))
+        remaining = int(deadline - time.time())
+        progress_bar.progress(
+            elapsed / 300,
+            text=f"⏳ Waiting for download… ({remaining}s remaining — come back after clicking Export)"
+        )
+        time.sleep(2)
+
+    progress_bar.empty()
 
     if zip_path is None:
-        status_box.error("No ZIP file appeared in Downloads within 5 minutes. Did you click Export?")
+        status_box.error(
+            "No export file appeared within 5 minutes. "
+            "Make sure you clicked **Export your data** on the Letterboxd page, then try again.",
+            icon="❌",
+        )
     else:
+        status_box.info("Download detected — importing your ratings…", icon="⏳")
         ratings = extract_ratings_from_zip(zip_path)
         upsert_movies(conn, ratings)
         new_pending = len(get_pending(conn))
         status_box.success(
-            f"Synced {len(ratings)} movies from **{zip_path.name}**. "
-            f"{new_pending} movie(s) still need average ratings."
+            f"Synced **{len(ratings)} movies**. "
+            f"{new_pending} movie(s) don't have average ratings yet — click **Fetch missing averages** to get them.",
+            icon="✅",
         )
         st.rerun()
 
