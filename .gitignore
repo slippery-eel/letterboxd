@@ -1,3 +1,6 @@
+# Database
+letterboxd.db
+
 # Generated data files
 movies_input.csv
 movies_with_ratings.csv
