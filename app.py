@@ -112,11 +112,6 @@ _STATUS_ICONS = {
     "not_scraped": "⏳ pending",
 }
 
-_STATUS_STYLE = {
-    "✅ success": "color: #00B021; font-weight: 600",
-    "❌ failed":  "color: #E05555; font-weight: 600",
-    "⏳ pending": "color: #F27405; font-weight: 600",
-}
 
 
 def rows_to_df(rows) -> pd.DataFrame:
@@ -159,7 +154,9 @@ def style_table(df: pd.DataFrame):
         }, na_rep="")
         .map(_rating_cell, subset=["My Rating", "Avg Rating"])
         .map(diff_styler,  subset=["Difference"])
-        .map(lambda v: _STATUS_STYLE.get(str(v), ""), subset=["Status"])
+        .set_properties(subset=["My Rating", "Avg Rating", "Difference", "# Ratings", "# Reviews"],
+                        **{"text-align": "right"})
+        .set_properties(subset=["Movie", "Status"], **{"text-align": "left"})
     )
 
 
@@ -176,6 +173,10 @@ html, body, [data-testid="stAppViewContainer"] {
 [data-testid="stHeader"] {
     background-color: #14171C;
     border-bottom: 1px solid #556678;
+}
+/* Reduce top padding so title sits near the top */
+[data-testid="stAppViewContainer"] > .main > .block-container {
+    padding-top: 1.5rem !important;
 }
 
 /* ── Title ── */
@@ -368,6 +369,7 @@ if rows:
         style_table(view),
         use_container_width=True,
         hide_index=True,
+        height=600,
     )
     st.caption(f"{len(df)} movies total · {df['Avg Rating'].notna().sum()} with average ratings")
 else:
