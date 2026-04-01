@@ -79,6 +79,86 @@ def rows_to_df(rows) -> pd.DataFrame:
 # ── Page setup ────────────────────────────────────────────────────────────────
 
 st.set_page_config(page_title="Letterboxd Ratings", layout="wide")
+
+st.markdown("""
+<style>
+/* ── Base ── */
+html, body, [data-testid="stAppViewContainer"] {
+    background-color: #2C343F;
+}
+[data-testid="stHeader"] {
+    background-color: #14171C;
+    border-bottom: 1px solid #556678;
+}
+
+/* ── Title ── */
+h1 { color: #FFFFFF !important; letter-spacing: 0.03em; }
+
+/* ── Info / warning / success banners ── */
+[data-testid="stAlert"] {
+    border-radius: 6px;
+    border-left-width: 4px;
+}
+/* info → green left border */
+[data-testid="stAlert"][data-baseweb="notification"] {
+    background-color: #1E2830 !important;
+}
+div[data-testid="stAlert"] > div { color: #99AABB !important; }
+
+/* ── Buttons ── */
+button[kind="secondary"] {
+    background-color: #14171C !important;
+    color: #99AABB !important;
+    border: 1px solid #556678 !important;
+    border-radius: 5px !important;
+}
+button[kind="secondary"]:hover {
+    border-color: #00B021 !important;
+    color: #FFFFFF !important;
+}
+
+/* First button (Sync) — green */
+div[data-testid="column"]:nth-child(1) button {
+    background-color: #00B021 !important;
+    color: #FFFFFF !important;
+    border: none !important;
+    font-weight: 600;
+}
+div[data-testid="column"]:nth-child(1) button:hover {
+    background-color: #00901A !important;
+}
+
+/* Third button (Refresh all) — orange */
+div[data-testid="column"]:nth-child(3) button {
+    background-color: #14171C !important;
+    color: #F27405 !important;
+    border: 1px solid #F27405 !important;
+}
+div[data-testid="column"]:nth-child(3) button:hover {
+    background-color: #F27405 !important;
+    color: #FFFFFF !important;
+}
+
+/* ── Progress bar ── */
+[data-testid="stProgressBar"] > div > div {
+    background-color: #00B021 !important;
+}
+
+/* ── Dataframe ── */
+[data-testid="stDataFrame"] {
+    border: 1px solid #556678;
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+/* ── Divider ── */
+hr { border-color: #556678 !important; opacity: 0.4; }
+
+/* ── Caption / footer text ── */
+[data-testid="stCaptionContainer"] { color: #556678 !important; }
+</style>
+""", unsafe_allow_html=True)
+
 st.title("Letterboxd Ratings")
 
 conn = init_db(DB_PATH)
