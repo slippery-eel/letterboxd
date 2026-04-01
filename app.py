@@ -401,15 +401,15 @@ if rows:
     fig.add_trace(go.Histogram(
         x=my_vals, name="My Rating",
         xbins=bin_opts, histnorm="percent",
-        marker_color="#00B021", opacity=0.75,
+        marker_color="#00B021",
     ))
     fig.add_trace(go.Histogram(
         x=avg_vals, name="Avg Rating",
         xbins=bin_opts, histnorm="percent",
-        marker_color="#F27405", opacity=0.6,
+        marker_color="#F27405",
     ))
     fig.update_layout(
-        barmode="overlay",
+        barmode="group",
         bargap=0.05,
         xaxis=dict(
             title="Rating",
