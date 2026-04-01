@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pandas as pd
 import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 import streamlit as st
 
 from db import DB_PATH, get_all, get_pending, init_db, last_synced_at, update_avg, upsert_movies
@@ -388,48 +389,66 @@ if rows:
     )
     st.caption(f"{len(df)} movies total · {df['Avg Rating'].notna().sum()} with average ratings")
 
-    # ── Histogram ─────────────────────────────────────────────────────────
+    # ── Histograms ────────────────────────────────────────────────────────
     st.divider()
     st.subheader("Rating Distributions")
 
     my_vals  = pd.to_numeric(df["My Rating"],  errors="coerce").dropna()
     avg_vals = pd.to_numeric(df["Avg Rating"], errors="coerce").dropna()
 
-    bin_opts = dict(start=0.25, end=5.25, size=0.5)
+    # My ratings: discrete — compute exact value counts at each 0.5 step
+    all_steps = [x / 2 for x in range(1, 11)]  # 0.5, 1.0, … 5.0
+    my_counts = my_vals.value_counts()
+    my_pct = {v: my_counts.get(v, 0) / len(my_vals) * 100 for v in all_steps}
 
-    fig = go.Figure()
-    fig.add_trace(go.Histogram(
-        x=my_vals, name="My Rating",
-        xbins=bin_opts, histnorm="percent",
-        marker_color="#00B021",
-    ))
-    fig.add_trace(go.Histogram(
-        x=avg_vals, name="Avg Rating",
-        xbins=bin_opts, histnorm="percent",
-        marker_color="#F27405",
-    ))
+    fig = make_subplots(
+        rows=2, cols=1,
+        shared_xaxes=True,
+        vertical_spacing=0.08,
+        subplot_titles=("My Ratings", "Avg Ratings (Letterboxd community)"),
+    )
+
+    # Top: exact discrete bars
+    fig.add_trace(
+        go.Bar(
+            x=all_steps,
+            y=[my_pct[v] for v in all_steps],
+            name="My Rating",
+            marker_color="#00B021",
+        ),
+        row=1, col=1,
+    )
+
+    # Bottom: continuous histogram, finer bins
+    fig.add_trace(
+        go.Histogram(
+            x=avg_vals,
+            name="Avg Rating",
+            xbins=dict(start=0.25, end=5.25, size=0.25),
+            histnorm="percent",
+            marker_color="#F27405",
+        ),
+        row=2, col=1,
+    )
+
+    shared_axis = dict(
+        range=[0.25, 5.25],
+        tickvals=all_steps,
+        gridcolor="#556678",
+        zerolinecolor="#556678",
+    )
     fig.update_layout(
-        barmode="group",
-        bargap=0.05,
-        xaxis=dict(
-            title="Rating",
-            tickvals=[0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5],
-            range=[0.25, 5.25],
-            gridcolor="#556678",
-            zerolinecolor="#556678",
-        ),
-        yaxis=dict(
-            title="% of movies",
-            gridcolor="#556678",
-            zerolinecolor="#556678",
-        ),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+        showlegend=False,
         paper_bgcolor="#14171C",
         plot_bgcolor="#2C343F",
         font=dict(color="#C8D4DF"),
-        margin=dict(t=20, b=40, l=40, r=20),
-        height=320,
+        margin=dict(t=40, b=40, l=50, r=20),
+        height=480,
+        bargap=0.1,
     )
+    fig.update_xaxes(**shared_axis)
+    fig.update_xaxes(title_text="Rating", row=2, col=1)
+    fig.update_yaxes(title_text="% of movies", gridcolor="#556678", zerolinecolor="#556678")
 
     st.plotly_chart(fig, use_container_width=True)
 
