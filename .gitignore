@@ -1,0 +1,15 @@
+# Generated data files
+movies_input.csv
+movies_with_ratings.csv
+movies_combined.csv
+*.xlsx
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Env / secrets
+.env
