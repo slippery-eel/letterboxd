@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pandas as pd
+import plotly.graph_objects as go
 import streamlit as st
 
 from db import DB_PATH, get_all, get_pending, init_db, last_synced_at, update_avg, upsert_movies
@@ -386,5 +387,51 @@ if rows:
         },
     )
     st.caption(f"{len(df)} movies total · {df['Avg Rating'].notna().sum()} with average ratings")
+
+    # ── Histogram ─────────────────────────────────────────────────────────
+    st.divider()
+    st.subheader("Rating Distributions")
+
+    my_vals  = pd.to_numeric(df["My Rating"],  errors="coerce").dropna()
+    avg_vals = pd.to_numeric(df["Avg Rating"], errors="coerce").dropna()
+
+    bin_opts = dict(start=0.25, end=5.25, size=0.5)
+
+    fig = go.Figure()
+    fig.add_trace(go.Histogram(
+        x=my_vals, name="My Rating",
+        xbins=bin_opts, histnorm="percent",
+        marker_color="#00B021", opacity=0.75,
+    ))
+    fig.add_trace(go.Histogram(
+        x=avg_vals, name="Avg Rating",
+        xbins=bin_opts, histnorm="percent",
+        marker_color="#F27405", opacity=0.6,
+    ))
+    fig.update_layout(
+        barmode="overlay",
+        bargap=0.05,
+        xaxis=dict(
+            title="Rating",
+            tickvals=[0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5],
+            range=[0.25, 5.25],
+            gridcolor="#556678",
+            zerolinecolor="#556678",
+        ),
+        yaxis=dict(
+            title="% of movies",
+            gridcolor="#556678",
+            zerolinecolor="#556678",
+        ),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+        paper_bgcolor="#14171C",
+        plot_bgcolor="#2C343F",
+        font=dict(color="#C8D4DF"),
+        margin=dict(t=20, b=40, l=40, r=20),
+        height=320,
+    )
+
+    st.plotly_chart(fig, use_container_width=True)
+
 else:
     st.info("No movies yet. Click **Sync my ratings** to get started.")
