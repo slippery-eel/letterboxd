@@ -66,6 +66,19 @@ class LetterboxdScraper:
                     # Check if this script contains aggregateRating
                     if isinstance(data, dict) and 'aggregateRating' in data:
                         rating_data = data['aggregateRating']
+                        genres = data.get('genre', [])
+                        if isinstance(genres, str):
+                            genres = [genres]
+
+                        actors = data.get('actors', [])
+                        if isinstance(actors, dict):
+                            actors = [actors]
+                        cast = [a['name'] for a in actors if isinstance(a, dict) and a.get('name')]
+
+                        dirs = data.get('director', [])
+                        if isinstance(dirs, dict):
+                            dirs = [dirs]
+                        director = [d['name'] for d in dirs if isinstance(d, dict) and d.get('name')]
 
                         return {
                             'success': True,
@@ -73,8 +86,40 @@ class LetterboxdScraper:
                             'rating': float(rating_data.get('ratingValue', 0)),
                             'rating_count': int(rating_data.get('ratingCount', 0)),
                             'review_count': int(rating_data.get('reviewCount', 0)),
+                            'genres': genres,
+                            'cast': cast,
+                            'director': director,
                             'error': None
                         }
+                except (json.JSONDecodeError, KeyError, ValueError):
+                    continue
+
+            # No aggregateRating found — still try to extract metadata from JSON-LD
+            genres = []
+            cast = []
+            director = []
+            for script in json_ld_scripts:
+                try:
+                    json_text = script.string.strip()
+                    json_text = re.sub(r'/\*\s*<!\[CDATA\[\s*\*/', '', json_text)
+                    json_text = re.sub(r'/\*\s*\]\]>\s*\*/', '', json_text)
+                    data = json.loads(json_text)
+                    if isinstance(data, dict):
+                        if not genres and 'genre' in data:
+                            g = data['genre']
+                            genres = [g] if isinstance(g, str) else list(g)
+                        if not cast and 'actors' in data:
+                            actors = data['actors']
+                            if isinstance(actors, dict):
+                                actors = [actors]
+                            cast = [a['name'] for a in actors if isinstance(a, dict) and a.get('name')]
+                        if not director and 'director' in data:
+                            dirs = data['director']
+                            if isinstance(dirs, dict):
+                                dirs = [dirs]
+                            director = [d['name'] for d in dirs if isinstance(d, dict) and d.get('name')]
+                        if genres and cast and director:
+                            break
                 except (json.JSONDecodeError, KeyError, ValueError):
                     continue
 
@@ -84,6 +129,9 @@ class LetterboxdScraper:
                 'rating': None,
                 'rating_count': None,
                 'review_count': None,
+                'genres': genres,
+                'cast': cast,
+                'director': director,
                 'error': 'Rating data not found in page'
             }
 
@@ -94,6 +142,9 @@ class LetterboxdScraper:
                 'rating': None,
                 'rating_count': None,
                 'review_count': None,
+                'genres': [],
+                'cast': [],
+                'director': [],
                 'error': f'Request failed: {str(e)}'
             }
 
