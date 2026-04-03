@@ -8,6 +8,7 @@ import csv
 import io
 import os
 import subprocess
+import threading
 import time
 import zipfile
 from datetime import datetime, timezone
@@ -722,6 +723,28 @@ if rows:
             help="Never stored — used only for this request.",
         )
 
+    def _run_with_progress(fn, bar, start: float, end: float, expected_secs: float, text: str = ""):
+        """Run fn() in a background thread; animate bar from start→end over expected_secs."""
+        result = [None]
+        exc = [None]
+        def _worker():
+            try:
+                result[0] = fn()
+            except Exception as e:
+                exc[0] = e
+        t = threading.Thread(target=_worker, daemon=True)
+        t.start()
+        t0 = time.time()
+        while t.is_alive():
+            frac = start + (end - start) * min(0.95, (time.time() - t0) / expected_secs)
+            bar.progress(frac, text=text)
+            time.sleep(0.1)
+        t.join()
+        bar.progress(end, text=text)
+        if exc[0] is not None:
+            raise exc[0]
+        return result[0]
+
     def _handle_api_error(e: Exception):
         msg = str(e).lower()
         if "auth" in msg or "401" in msg:
@@ -746,8 +769,12 @@ if rows:
                 t0 = time.time()
                 st.write("Reading your ratings from the database…")
                 prompt = build_taste_prompt(conn)
-                st.write("Calling GPT-4o-mini…")
-                summary = generate_taste_summary(prompt, api_key)
+                bar = st.progress(0.0, text="Calling GPT-4o-mini…")
+                summary = _run_with_progress(
+                    lambda: generate_taste_summary(prompt, api_key),
+                    bar, 0.0, 1.0, 13.0, text="Calling GPT-4o-mini…",
+                )
+                bar.empty()
                 elapsed = time.time() - t0
                 _status.update(label=f"Taste profile ready ({elapsed:.1f}s)", state="complete", expanded=False)
             st.session_state["taste_summary"] = summary
@@ -763,8 +790,12 @@ if rows:
                 t0 = time.time()
                 st.write("Reading your ratings from the database…")
                 prompt = build_roast_prompt(conn)
-                st.write("Calling GPT-4o-mini…")
-                roast = generate_roast_summary(prompt, api_key)
+                bar = st.progress(0.0, text="Calling GPT-4o-mini…")
+                roast = _run_with_progress(
+                    lambda: generate_roast_summary(prompt, api_key),
+                    bar, 0.0, 1.0, 13.0, text="Calling GPT-4o-mini…",
+                )
+                bar.empty()
                 elapsed = time.time() - t0
                 _status.update(label=f"Roast profile ready ({elapsed:.1f}s)", state="complete", expanded=False)
             st.session_state["roast_summary"] = roast
@@ -795,13 +826,17 @@ if rows:
                     f"{r['movie_name']} ({r['year']})" if r["year"] else r["movie_name"]
                     for r in watched_rows
                 ]
-                st.write("Building recommender context from your ratings…")
-                rec_context = build_recommender_context_from_db(conn, api_key)
-                recs_prompt = build_recs_prompt(rec_context)
-                recs = generate_watch_later(
-                    recs_prompt, api_key, watched_names,
-                    on_progress=lambda msg: st.write(msg),
+                bar = st.progress(0.0, text="Building recommender context…")
+                rec_context = _run_with_progress(
+                    lambda: build_recommender_context_from_db(conn, api_key),
+                    bar, 0.0, 0.15, 8.0, text="Building recommender context…",
                 )
+                recs_prompt = build_recs_prompt(rec_context)
+                recs = _run_with_progress(
+                    lambda: generate_watch_later(recs_prompt, api_key, watched_names),
+                    bar, 0.15, 1.0, 47.0, text="Generating recommendations…",
+                )
+                bar.empty()
                 elapsed = time.time() - t0
                 _status.update(label=f"12 recommendations ready ({elapsed:.1f}s)", state="complete", expanded=False)
             st.session_state["watch_later"] = recs
