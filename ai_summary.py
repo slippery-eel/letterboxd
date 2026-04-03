@@ -320,14 +320,19 @@ def build_recs_prompt(recommender_context: str, n: int = 20) -> str:
     """
     return f"""You are a film curator. Using the viewer taste signals below, recommend {n} films.
 
-Return ONLY a JSON array of exactly {n} objects. Each object must have these keys:
+Return ONLY a JSON object with a single key "recommendations" whose value is an array of exactly {n} objects. Each object must have these keys:
   "title"       — string, the film's exact title (no year appended)
   "year"        — integer, release year
   "director"    — string, primary director
   "description" — string, one sentence describing what the film is
   "why_it_fits" — string, one sentence connecting specifically to the taste signals
 
-Do not include any text outside the JSON array.
+Do not include any text outside the JSON object.
+
+Priorities:
+- Prioritise films that match tone, structure, and emotional texture — not just genre overlap.
+- Do NOT default to widely popular or critically acclaimed films unless they strongly match these specific taste signals.
+- If you are uncertain whether a film might already be in the viewer's history, choose a different film.
 
 ## Viewer taste signals
 {recommender_context}""".strip()
@@ -352,7 +357,10 @@ def _call_api(client: OpenAI, prompt: str, temperature: float) -> list[dict]:
     ).choices[0].message.content.strip()
     raw = re.sub(r'^```[a-z]*\n?', '', raw, flags=re.MULTILINE)
     raw = re.sub(r'\n?```$', '', raw, flags=re.MULTILINE)
-    return json.loads(raw)
+    result = json.loads(raw)
+    if isinstance(result, dict) and "recommendations" in result:
+        return result["recommendations"]
+    return result
 
 
 def generate_watch_later(
@@ -384,6 +392,8 @@ def generate_watch_later(
     clean: list[dict] = []
     seen_clean: set[str] = set()
 
+    print(f"[watch_later] context length: {len(prompt)} chars")
+
     for attempt in range(MAX_RETRIES):
         temperature = 0.7 + attempt * 0.1
         attempt_label = f"attempt {attempt + 1} of {MAX_RETRIES}" if attempt > 0 else "attempt 1"
@@ -399,6 +409,7 @@ def generate_watch_later(
             _report("Invalid response — retrying…")
             continue
 
+        print(f"[watch_later] attempt {attempt + 1}: got {len(batch)} candidates")
         before = len(clean)
         for rec in batch:
             key = _normalize_title(rec.get("title", ""))
@@ -412,16 +423,69 @@ def generate_watch_later(
             seen_clean.add(key)
             if len(clean) >= target:
                 _report(f"Found {target} clean picks — done.")
+                print(f"[watch_later] done after {attempt + 1} attempt(s), {len(clean)} clean picks")
                 return _recs_to_markdown(clean[:target])
 
         added = len(clean) - before
         skipped = len(batch) - added
+        print(f"[watch_later] filtered: {added} added, {skipped} skipped, {len(clean)}/{target} accumulated")
         _report(f"Got {len(batch)} candidates — {added} new, {skipped} already watched or duplicate. {len(clean)}/{target} collected.")
 
+    print(f"[watch_later] FAILED: only {len(clean)}/{target} after {MAX_RETRIES} attempts")
     raise RuntimeError(
         f"Could only find {len(clean)} unwatched recommendations after {MAX_RETRIES} attempts "
         f"(need {target}). Try regenerating."
     )
+
+
+def build_recommender_context_from_db(conn: sqlite3.Connection, api_key: str) -> str:
+    """
+    Build a title-free, abstract recommender context directly from the DB.
+
+    Stateless — does not depend on session state or a prior taste profile call.
+    Uses the same raw rating data as the taste profile but distils it into
+    abstract thematic signals via GPT (no proper nouns in the output).
+    """
+    data = _build_ratings_data(conn)
+    data_section = _ratings_data_section(*data)
+
+    client = OpenAI(api_key=api_key)
+    response = client.chat.completions.create(
+        model="gpt-4o-mini",
+        messages=[
+            {
+                "role": "system",
+                "content": (
+                    "You extract abstract thematic signals from film rating data. "
+                    "Output only structured signals — no film titles, no director names, "
+                    "no actor names, no proper nouns, no commentary, no intro or sign-off."
+                ),
+            },
+            {
+                "role": "user",
+                "content": (
+                    "From the Letterboxd rating data below, extract this viewer's core taste "
+                    "preferences as abstract signals for a personalised film recommender.\n\n"
+                    "Output ONLY structured bullet points under exactly these five headers:\n"
+                    "### Themes & moods\n"
+                    "### Narrative preferences\n"
+                    "### Stylistic tendencies\n"
+                    "### Pacing preferences\n"
+                    "### What to avoid\n\n"
+                    "Rules:\n"
+                    "- No film titles, director names, actor names, or any other proper nouns\n"
+                    "- Every bullet must be specific — avoid generic descriptors like 'enjoys drama' "
+                    "unless immediately qualified with a precise distinguishing trait\n"
+                    "- Preserve nuance: if the viewer has contradictory preferences (e.g. loves both "
+                    "slow-burn and tightly-plotted thrillers), capture both\n\n"
+                    f"## Rating data\n{data_section}"
+                ),
+            },
+        ],
+        temperature=0.3,
+        max_tokens=500,
+    )
+    return response.choices[0].message.content.strip()
 
 
 def distil_recommender_context(taste_summary: str, api_key: str) -> str:
@@ -446,21 +510,26 @@ def distil_recommender_context(taste_summary: str, api_key: str) -> str:
                 "content": (
                     "From the taste profile below, extract the viewer's core thematic "
                     "preferences as abstract signals for a film recommender.\n\n"
-                    "Output bullet points under exactly these three headers:\n"
+                    "Output bullet points under exactly these five headers:\n"
                     "### Themes & moods\n"
                     "### Narrative preferences\n"
+                    "### Stylistic tendencies\n"
+                    "### Pacing preferences\n"
                     "### What to avoid\n\n"
                     "Each bullet describes a pattern abstractly — no film titles, no director "
                     "names. Examples of good bullets: "
                     "'slow-burn tension with psychological depth', "
                     "'non-linear narratives that reward close attention', "
-                    "'broad crowd-pleasing comedies without dramatic weight'.\n\n"
+                    "'broad crowd-pleasing comedies without dramatic weight'. "
+                    "Preserve specific and distinguishing traits. Avoid generic descriptors "
+                    "like 'enjoys drama' unless paired with a more precise qualifier. "
+                    "If the viewer has contradictory preferences, capture both.\n\n"
                     f"## Taste profile\n{taste_summary}"
                 ),
             },
         ],
         temperature=0.3,
-        max_tokens=300,
+        max_tokens=500,
     )
     return response.choices[0].message.content.strip()
 

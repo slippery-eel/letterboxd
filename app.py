@@ -16,9 +16,8 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from ai_summary import (build_recs_prompt, build_recommender_context,
+from ai_summary import (build_recs_prompt, build_recommender_context_from_db,
                         build_roast_prompt, build_taste_prompt,
-                        distil_recommender_context,
                         generate_roast_summary, generate_taste_summary, generate_watch_later)
 from db import (DB_PATH, get_all, get_cast_for_display, get_cast_summary,
                 get_director_summary, get_directors_for_display, get_genre_summary,
@@ -796,11 +795,8 @@ if rows:
                     f"{r['movie_name']} ({r['year']})" if r["year"] else r["movie_name"]
                     for r in watched_rows
                 ]
-                if "taste_summary" in st.session_state:
-                    st.write("Distilling taste signals from your profile…")
-                    rec_context = distil_recommender_context(st.session_state["taste_summary"], api_key)
-                else:
-                    rec_context = build_recommender_context(conn)
+                st.write("Building recommender context from your ratings…")
+                rec_context = build_recommender_context_from_db(conn, api_key)
                 recs_prompt = build_recs_prompt(rec_context)
                 recs = generate_watch_later(
                     recs_prompt, api_key, watched_names,
