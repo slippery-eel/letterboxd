@@ -828,7 +828,7 @@ if rows:
                 ]
                 bar = st.progress(0.0, text="Building recommender context…")
                 rec_context = _run_with_progress(
-                    lambda: build_recommender_context_from_db(conn, api_key),
+                    lambda: build_recommender_context_from_db(init_db(DB_PATH), api_key),
                     bar, 0.0, 0.15, 8.0, text="Building recommender context…",
                 )
                 recs_prompt = build_recs_prompt(rec_context)
