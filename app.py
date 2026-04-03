@@ -16,7 +16,10 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from ai_summary import build_recs_prompt, build_taste_prompt, generate_taste_summary, generate_watch_later
+from ai_summary import (build_recs_prompt, build_recommender_context,
+                        build_roast_prompt, build_taste_prompt,
+                        distil_recommender_context,
+                        generate_roast_summary, generate_taste_summary, generate_watch_later)
 from db import (DB_PATH, get_all, get_cast_for_display, get_cast_summary,
                 get_director_summary, get_directors_for_display, get_genre_summary,
                 get_genres_for_display, get_movies_needing_update, init_db,
@@ -52,6 +55,7 @@ def extract_ratings_from_zip(zip_path: Path) -> list[dict]:
             return [
                 {
                     "movie_name": row.get("Name") or row.get("Film", ""),
+                    "year": row.get("Year", ""),
                     "letterboxd_url": row.get("Letterboxd URI", ""),
                     "my_rating": row.get("Rating", ""),
                 }
@@ -707,10 +711,8 @@ if rows:
                     df_key="_genre_summary_sel", download_filename="genres.csv",
                     caption_text="Click a row to filter the table above")
 
-    # ── Taste Profile ──────────────────────────────────────────────────────
+    # ── AI Section ─────────────────────────────────────────────────────────────
     st.divider()
-    st.subheader("Taste Profile")
-    st.caption("AI-generated taste summary and watch later recommendations · powered by GPT-4o-mini")
 
     api_key = os.environ.get("OPENAI_API_KEY", "")
     if not api_key:
@@ -721,40 +723,98 @@ if rows:
             help="Never stored — used only for this request.",
         )
 
-    btn_label = "Regenerate" if "taste_summary" in st.session_state else "Generate taste profile"
+    def _handle_api_error(e: Exception):
+        msg = str(e).lower()
+        if "auth" in msg or "401" in msg:
+            st.error("Invalid API key. Check your OpenAI key and try again.", icon="🔑")
+        elif "rate" in msg or "429" in msg:
+            st.error("Rate limit reached — wait a moment and retry.", icon="⏱")
+        elif "quota" in msg:
+            st.error("Insufficient OpenAI quota. Check your usage at platform.openai.com.", icon="💳")
+        else:
+            st.error(f"API error: {e}", icon="❌")
 
-    if st.button(btn_label, disabled=not bool(api_key)):
+    # ── Taste Profile ──────────────────────────────────────────────────────
+    st.subheader("Taste Profile")
+    st.caption("AI-generated summary of your film taste · powered by GPT-4o-mini")
+
+    _taste_col, _roast_col, _ = st.columns([1, 1, 4])
+
+    taste_btn = "Regenerate" if "taste_summary" in st.session_state else "Generate taste profile"
+    if _taste_col.button(taste_btn, disabled=not bool(api_key), use_container_width=True):
         try:
-            with st.spinner("Analysing your film taste…"):
+            with st.status("Generating taste profile…", expanded=True) as _status:
+                t0 = time.time()
+                st.write("Reading your ratings from the database…")
                 prompt = build_taste_prompt(conn)
+                st.write("Calling GPT-4o-mini…")
                 summary = generate_taste_summary(prompt, api_key)
+                elapsed = time.time() - t0
+                _status.update(label=f"Taste profile ready ({elapsed:.1f}s)", state="complete", expanded=False)
             st.session_state["taste_summary"] = summary
-
-            with st.spinner("Generating watch later recommendations…"):
-                watched_names = [r["movie_name"] for r in conn.execute("SELECT movie_name FROM movies").fetchall()]
-                recs_prompt = build_recs_prompt(summary, watched_names)
-                recs = generate_watch_later(recs_prompt, api_key)
-            st.session_state["watch_later"] = recs
         except RuntimeError as e:
             st.error(str(e), icon="⚠️")
         except Exception as e:
-            msg = str(e).lower()
-            if "auth" in msg or "401" in msg:
-                st.error("Invalid API key. Check your OpenAI key and try again.", icon="🔑")
-            elif "rate" in msg or "429" in msg:
-                st.error("Rate limit reached — wait a moment and retry.", icon="⏱")
-            elif "quota" in msg:
-                st.error("Insufficient OpenAI quota. Check your usage at platform.openai.com.", icon="💳")
-            else:
-                st.error(f"API error: {e}", icon="❌")
+            _handle_api_error(e)
+
+    roast_btn = "Regenerate roast" if "roast_summary" in st.session_state else "🔥 Generate ROAST profile 🔥"
+    if _roast_col.button(roast_btn, disabled=not bool(api_key), use_container_width=True):
+        try:
+            with st.status("Loading up the burns…", expanded=True) as _status:
+                t0 = time.time()
+                st.write("Reading your ratings from the database…")
+                prompt = build_roast_prompt(conn)
+                st.write("Calling GPT-4o-mini…")
+                roast = generate_roast_summary(prompt, api_key)
+                elapsed = time.time() - t0
+                _status.update(label=f"Roast profile ready ({elapsed:.1f}s)", state="complete", expanded=False)
+            st.session_state["roast_summary"] = roast
+        except RuntimeError as e:
+            st.error(str(e), icon="⚠️")
+        except Exception as e:
+            _handle_api_error(e)
 
     if "taste_summary" in st.session_state:
         with st.container(border=True):
             st.markdown(st.session_state["taste_summary"])
 
+    if "roast_summary" in st.session_state:
+        with st.container(border=True):
+            st.markdown(st.session_state["roast_summary"])
+
+    # ── Watch Later ────────────────────────────────────────────────────────
+    st.subheader("Watch Later")
+    st.caption("12 personalised recommendations · powered by GPT-4o-mini")
+
+    watch_btn = "Regenerate" if "watch_later" in st.session_state else "Generate recommendations"
+    if st.button(watch_btn, disabled=not bool(api_key)):
+        try:
+            with st.status("Generating recommendations…", expanded=True) as _status:
+                t0 = time.time()
+                watched_rows = conn.execute("SELECT movie_name, year FROM movies").fetchall()
+                watched_names = [
+                    f"{r['movie_name']} ({r['year']})" if r["year"] else r["movie_name"]
+                    for r in watched_rows
+                ]
+                if "taste_summary" in st.session_state:
+                    st.write("Distilling taste signals from your profile…")
+                    rec_context = distil_recommender_context(st.session_state["taste_summary"], api_key)
+                else:
+                    rec_context = build_recommender_context(conn)
+                recs_prompt = build_recs_prompt(rec_context)
+                recs = generate_watch_later(
+                    recs_prompt, api_key, watched_names,
+                    on_progress=lambda msg: st.write(msg),
+                )
+                elapsed = time.time() - t0
+                _status.update(label=f"12 recommendations ready ({elapsed:.1f}s)", state="complete", expanded=False)
+            st.session_state["watch_later"] = recs
+        except RuntimeError as e:
+            st.error(str(e), icon="⚠️")
+        except Exception as e:
+            _handle_api_error(e)
+
     if "watch_later" in st.session_state:
-        st.subheader("Watch Later")
-        st.caption("12 recommendations based on your taste profile · powered by GPT-4o-mini")
         with st.container(border=True):
             st.markdown(st.session_state["watch_later"])
 

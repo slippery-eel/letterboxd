@@ -3,10 +3,16 @@
 AI-powered film taste summary using OpenAI GPT-4o-mini.
 
 Public API:
-    build_taste_prompt(conn) -> str
+    build_taste_prompt(conn) -> str          # human-facing taste profile input
     generate_taste_summary(prompt, api_key) -> str
+
+    build_recommender_context(conn) -> str   # abstract, title-free machine context
+    build_recs_prompt(recommender_context, watched_names) -> str
+    generate_watch_later(prompt, api_key, watched_names) -> str
 """
 
+import json
+import re
 import sqlite3
 
 from openai import OpenAI
@@ -50,7 +56,7 @@ def _get_bottom_rated_films(conn: sqlite3.Connection, n: int = 15) -> list[dict]
     return [dict(r) for r in rows]
 
 
-def _get_top_directors(conn: sqlite3.Connection, n: int = 5) -> list[dict]:
+def _get_top_directors(conn: sqlite3.Connection, n: int = 8) -> list[dict]:
     rows = conn.execute("""
         SELECT
             md.director,
@@ -153,13 +159,27 @@ def _fmt_simple_list(items: list[dict], name_key: str, extra_keys: list[str]) ->
     return "\n".join(lines)
 
 
+def _normalize_title(title: str) -> str:
+    """Lowercase, strip year suffix, remove punctuation for fuzzy comparison."""
+    title = re.sub(r'\s*\(\d{4}\)$', '', title)
+    return re.sub(r'[^\w\s]', '', title.lower()).strip()
+
+
+def _recs_to_markdown(recs: list[dict]) -> str:
+    """Convert validated JSON recommendation objects to display markdown."""
+    lines = []
+    for rec in recs:
+        lines.append(f"**{rec['title']}** ({rec['year']}) — *{rec['director']}*")
+        lines.append(rec["description"])
+        lines.append(f"*Why it fits:* {rec['why_it_fits']}")
+        lines.append("")
+    return "\n".join(lines).strip()
+
+
 # ── Public API ────────────────────────────────────────────────────────────────
 
-def build_taste_prompt(conn: sqlite3.Connection) -> str:
-    """
-    Query the DB and return a structured prompt string for the OpenAI API.
-    Raises RuntimeError if there are fewer than 10 rated films.
-    """
+def _build_ratings_data(conn: sqlite3.Connection) -> tuple:
+    """Fetch and return all rating data used by taste/roast prompts. Raises if < 10 films."""
     row = conn.execute(
         "SELECT COUNT(*) AS n FROM movies WHERE my_rating IS NOT NULL"
     ).fetchone()
@@ -167,34 +187,24 @@ def build_taste_prompt(conn: sqlite3.Connection) -> str:
     if total_rated < 10:
         raise RuntimeError(
             f"Only {total_rated} rated film(s) in the database. "
-            "Sync and scrape at least 10 films before generating a taste summary."
+            "Sync and scrape at least 10 films before generating a profile."
         )
+    return (
+        _get_top_rated_films(conn, min_rating=4.5),
+        _get_bottom_rated_films(conn, n=15),
+        _get_top_directors(conn, n=5),
+        *_get_genre_extremes(conn, n=5),
+        *_get_genre_pair_extremes(conn, n=5),
+        *_get_contrarian_picks(conn, n=5),
+    )
 
-    top_films               = _get_top_rated_films(conn, min_rating=4.5)
-    bottom_films            = _get_bottom_rated_films(conn, n=15)
-    top_directors           = _get_top_directors(conn, n=5)
-    top_genres, bot_genres  = _get_genre_extremes(conn, n=5)
-    top_pairs,  bot_pairs   = _get_genre_pair_extremes(conn, n=5)
-    overrated, underrated   = _get_contrarian_picks(conn, n=5)
 
-    return f"""Using the Letterboxd rating data below, write a film taste profile for this user.
-
-This profile will be used to power personalised film recommendations, so it should capture genuine taste signals — not just what they've seen, but what seems to excite them.
-
-Structure it as 4–5 short themed sections, each with a one-line header (using ###) and 2–3 tight bullets or a sentence + bullets. Suggested sections (adapt based on what the data actually supports):
-- **Genres & combinations** — what genre territory do they gravitate toward, and which combos land best
-- **Directors** — any auteur patterns; what does their favourite directors' work have in common
-- **What draws them in** — recurring themes, moods, or storytelling modes (e.g. slow-burn tension, unreliable narrators, non-linear structure) — infer from the film/genre patterns, be specific
-- **Contrarian radar** — where they diverge from consensus; frame these as interesting, not as hot takes
-- End with a single italicised *taste fingerprint* sentence — the kind of thing you'd write in a Letterboxd bio
-
-Tone: warm, curious, and specific. Like a knowledgeable friend writing about your taste, not a critic filing a review. Second person ("You…"). No clichés — ban phrases like "masterful storytelling", "cinematic journey", "keen eye for", or anything implying the mundane becomes magical.
-
-Use **bold** for film titles, *italics* for director names. Aim for ~250 words total.
-
----
-
-## Films rated 4.5 or 5 stars ({len(top_films)} films)
+def _ratings_data_section(
+    top_films, bottom_films, top_directors,
+    top_genres, bot_genres, top_pairs, bot_pairs,
+    overrated, underrated,
+) -> str:
+    return f"""## Films rated 4.5 or 5 stars ({len(top_films)} films)
 {_fmt_film_list(top_films, include_community=True)}
 
 ## 15 lowest-rated films
@@ -220,37 +230,205 @@ Use **bold** for film titles, *italics* for director names. Aim for ~250 words t
 {_fmt_simple_list(overrated, "movie_name", ["my_rating", "average_rating", "rating_difference"])}
 
 ## Films rated much lower than the community
-{_fmt_simple_list(underrated, "movie_name", ["my_rating", "average_rating", "rating_difference"])}
+{_fmt_simple_list(underrated, "movie_name", ["my_rating", "average_rating", "rating_difference"])}"""
+
+
+def build_taste_prompt(conn: sqlite3.Connection) -> str:
+    """Query the DB and return a structured prompt for the human-facing taste profile."""
+    data = _build_ratings_data(conn)
+    data_section = _ratings_data_section(*data)
+
+    return f"""Using the Letterboxd rating data below, write a film taste profile for this user.
+
+This profile will be used to power personalised film recommendations, so it should capture genuine taste signals — not just what they've seen, but what seems to excite them.
+
+Structure it as 4–5 short themed sections, each with a one-line header (using ###) and 2–3 tight bullets or a sentence + bullets. Suggested sections (adapt based on what the data actually supports):
+- **Genres & combinations** — what genre territory do they gravitate toward, and which combos land best
+- **Directors** — any auteur patterns; what does their favourite directors' work have in common
+- **What draws them in** — recurring themes, moods, or storytelling modes (e.g. slow-burn tension, unreliable narrators, non-linear structure) — infer from the film/genre patterns, be specific
+- **Contrarian radar** — where they diverge from consensus; frame these as interesting, not as hot takes
+- End with a single italicised *taste fingerprint* sentence — the kind of thing you'd write in a Letterboxd bio
+
+Tone: warm, curious, and specific. Like a knowledgeable friend writing about your taste, not a critic filing a review. Second person ("You…"). No clichés — ban phrases like "masterful storytelling", "cinematic journey", "keen eye for", or anything implying the mundane becomes magical.
+
+Use **bold** for film titles, *italics* for director names. Aim for ~250 words total.
+
+---
+
+{data_section}
 """.strip()
 
 
-def build_recs_prompt(taste_summary: str, watched_names: list[str]) -> str:
-    """Build the recommendations prompt using the taste summary as context."""
-    watched_list = ", ".join(watched_names)
-    n = len(watched_names)
-    return f"""You are a film curator. Based on the taste profile and already-watched list below, recommend 12 films this person should watch next.
+def build_roast_prompt(conn: sqlite3.Connection) -> str:
+    """Query the DB and return a structured prompt for the playful roast profile."""
+    data = _build_ratings_data(conn)
+    data_section = _ratings_data_section(*data)
 
-For each film use exactly this format:
+    return f"""Using the Letterboxd rating data below, write a savage but affectionate roast of this person's film taste.
 
-**Film Title** (Year) — *Director*
-One sentence describing what the film is.
-*Why it fits:* One sentence connecting it specifically to something in their taste profile.
+You are the evil twin of a thoughtful film critic — you genuinely know film, but you're here to tease, not educate. Dig into the specific data: mock their genre obsessions, call out their contrarian ratings, gently destroy their taste in a way that only lands because it's so accurate.
 
-Rules:
-- Do NOT recommend any film from the Already Watched list
-- Ground each "Why it fits" in something concrete from the taste profile — no generic praise
-- Mix well-known and less-obvious picks; vary the eras
-- No filler — every recommendation should genuinely fit
+Structure it as 4–5 short sections with punchy one-line headers (using ###). Go after:
+- Their genre comfort zone (do they have range, or are they basically a one-trick pony?)
+- Their director loyalties (are they a disciple or just obsessed?)
+- Their contrarian picks — where they dramatically over or underrated films vs the community
+- Any glaring blind spots or embarrassing patterns in the lowest-rated films
+- End with a single italicised *roast verdict* sentence — the kind of thing their film-snob friend would text them
 
-## Taste profile
-{taste_summary}
+Tone: playful, specific, witty. Punch at the taste, not the person. Second person ("You…"). No generic jabs — every burn should be grounded in the actual data. The goal is that they read it and laugh because it's true.
 
-## Already watched ({n} films — do not recommend any of these)
-{watched_list}""".strip()
+Use **bold** for film titles, *italics* for director names. Aim for ~250 words total.
+
+---
+
+{data_section}
+""".strip()
 
 
-def generate_watch_later(prompt: str, api_key: str) -> str:
-    """Call GPT-4o-mini for watch later recommendations, return markdown."""
+def build_recommender_context(conn: sqlite3.Connection) -> str:
+    """
+    Build an abstract, title-free taste signal context for the recommender.
+    Contains only genre, director, and pattern signals — no specific film titles
+    that could prime the model to re-recommend watched films.
+    """
+    top_directors           = _get_top_directors(conn, n=8)
+    top_genres, bot_genres  = _get_genre_extremes(conn, n=5)
+    top_pairs,  bot_pairs   = _get_genre_pair_extremes(conn, n=5)
+
+    return f"""## Viewer taste signals
+
+### Highest-rated genres (personal avg, min. 2 films)
+{_fmt_simple_list(top_genres, "genre", ["film_count", "my_avg"])}
+
+### Lowest-rated genres
+{_fmt_simple_list(bot_genres, "genre", ["film_count", "my_avg"])}
+
+### Best genre combinations (min. 2 films)
+{_fmt_simple_list(top_pairs, "genre_pair", ["film_count", "my_avg"])}
+
+### Worst genre combinations
+{_fmt_simple_list(bot_pairs, "genre_pair", ["film_count", "my_avg"])}
+
+### Favourite directors (personal avg, min. 2 films)
+{_fmt_simple_list(top_directors, "director", ["film_count", "my_avg"])}""".strip()
+
+
+def build_recs_prompt(recommender_context: str, n: int = 20) -> str:
+    """Build the recommendations prompt from taste signals.
+
+    Requests more than 12 so Python can filter watched films without relying on the model.
+    """
+    return f"""You are a film curator. Using the viewer taste signals below, recommend {n} films.
+
+Return ONLY a JSON array of exactly {n} objects. Each object must have these keys:
+  "title"       — string, the film's exact title (no year appended)
+  "year"        — integer, release year
+  "director"    — string, primary director
+  "description" — string, one sentence describing what the film is
+  "why_it_fits" — string, one sentence connecting specifically to the taste signals
+
+Do not include any text outside the JSON array.
+
+## Viewer taste signals
+{recommender_context}""".strip()
+
+
+def _call_api(client: OpenAI, prompt: str, temperature: float) -> list[dict]:
+    """Single fresh API call. Returns parsed JSON list."""
+    raw = client.chat.completions.create(
+        model="gpt-4o-mini",
+        messages=[
+            {
+                "role": "system",
+                "content": (
+                    "You are a film curator making personalised recommendations. "
+                    "Output only valid JSON — no markdown fences, no commentary."
+                ),
+            },
+            {"role": "user", "content": prompt},
+        ],
+        temperature=temperature,
+        max_tokens=2500,
+    ).choices[0].message.content.strip()
+    raw = re.sub(r'^```[a-z]*\n?', '', raw, flags=re.MULTILINE)
+    raw = re.sub(r'\n?```$', '', raw, flags=re.MULTILINE)
+    return json.loads(raw)
+
+
+def generate_watch_later(
+    prompt: str,
+    api_key: str,
+    watched_names: list[str],
+    target: int = 12,
+    on_progress: callable = None,
+) -> str:
+    """
+    Call GPT-4o-mini for watch later recommendations.
+
+    Oversamples (asks for more than target) so Python can filter watched films
+    without relying on the model to do exclusion work. Retries only when there
+    aren't enough clean candidates, accumulating results across attempts.
+    Raises RuntimeError if target cannot be reached after MAX_RETRIES.
+
+    on_progress(msg): optional callback called at each meaningful step.
+    """
+    def _report(msg: str):
+        if on_progress:
+            on_progress(msg)
+
+    client = OpenAI(api_key=api_key)
+    watched_normalized = {_normalize_title(n) for n in watched_names}
+
+    BATCH_SIZE = target + 8   # oversample headroom
+    MAX_RETRIES = 3
+    clean: list[dict] = []
+    seen_clean: set[str] = set()
+
+    for attempt in range(MAX_RETRIES):
+        temperature = 0.7 + attempt * 0.1
+        attempt_label = f"attempt {attempt + 1} of {MAX_RETRIES}" if attempt > 0 else "attempt 1"
+        _report(f"Asking GPT for {BATCH_SIZE} candidates ({attempt_label})…")
+
+        try:
+            batch = _call_api(client, prompt, temperature)
+        except (json.JSONDecodeError, Exception):
+            if attempt == MAX_RETRIES - 1:
+                raise RuntimeError(
+                    f"Model did not return valid JSON after {MAX_RETRIES} attempts."
+                )
+            _report("Invalid response — retrying…")
+            continue
+
+        before = len(clean)
+        for rec in batch:
+            key = _normalize_title(rec.get("title", ""))
+            if not key:
+                continue
+            if key in watched_normalized:
+                continue
+            if key in seen_clean:
+                continue
+            clean.append(rec)
+            seen_clean.add(key)
+            if len(clean) >= target:
+                _report(f"Found {target} clean picks — done.")
+                return _recs_to_markdown(clean[:target])
+
+        added = len(clean) - before
+        skipped = len(batch) - added
+        _report(f"Got {len(batch)} candidates — {added} new, {skipped} already watched or duplicate. {len(clean)}/{target} collected.")
+
+    raise RuntimeError(
+        f"Could only find {len(clean)} unwatched recommendations after {MAX_RETRIES} attempts "
+        f"(need {target}). Try regenerating."
+    )
+
+
+def distil_recommender_context(taste_summary: str, api_key: str) -> str:
+    """
+    Distil the human-facing taste prose into abstract, title-free thematic
+    signals for use as the recommender context.
+    """
     client = OpenAI(api_key=api_key)
     response = client.chat.completions.create(
         model="gpt-4o-mini",
@@ -258,25 +436,37 @@ def generate_watch_later(prompt: str, api_key: str) -> str:
             {
                 "role": "system",
                 "content": (
-                    "You are a film curator making personalised recommendations. "
-                    "Be specific and direct. "
-                    "Output only the formatted recommendation list — no intro, no sign-off."
+                    "You extract abstract thematic signals from film taste profiles. "
+                    "Output only structured signals — no film titles, no director names, "
+                    "no commentary, no intro or sign-off."
                 ),
             },
-            {"role": "user", "content": prompt},
+            {
+                "role": "user",
+                "content": (
+                    "From the taste profile below, extract the viewer's core thematic "
+                    "preferences as abstract signals for a film recommender.\n\n"
+                    "Output bullet points under exactly these three headers:\n"
+                    "### Themes & moods\n"
+                    "### Narrative preferences\n"
+                    "### What to avoid\n\n"
+                    "Each bullet describes a pattern abstractly — no film titles, no director "
+                    "names. Examples of good bullets: "
+                    "'slow-burn tension with psychological depth', "
+                    "'non-linear narratives that reward close attention', "
+                    "'broad crowd-pleasing comedies without dramatic weight'.\n\n"
+                    f"## Taste profile\n{taste_summary}"
+                ),
+            },
         ],
-        temperature=0.5,
-        max_tokens=1200,
+        temperature=0.3,
+        max_tokens=300,
     )
     return response.choices[0].message.content.strip()
 
 
 def generate_taste_summary(prompt: str, api_key: str) -> str:
-    """
-    Send the prompt to GPT-4o-mini and return the markdown response.
-
-    Raises openai.OpenAIError subclasses on API failures.
-    """
+    """Send the taste prompt to GPT-4o-mini and return the markdown response."""
     client = OpenAI(api_key=api_key)
     response = client.chat.completions.create(
         model="gpt-4o-mini",
@@ -293,5 +483,27 @@ def generate_taste_summary(prompt: str, api_key: str) -> str:
         ],
         temperature=0.7,
         max_tokens=550,
+    )
+    return response.choices[0].message.content.strip()
+
+
+def generate_roast_summary(prompt: str, api_key: str) -> str:
+    """Send the roast prompt to GPT-4o-mini and return the markdown response."""
+    client = OpenAI(api_key=api_key)
+    response = client.chat.completions.create(
+        model="gpt-4o-mini",
+        messages=[
+            {
+                "role": "system",
+                "content": (
+                    "You roast Letterboxd users' film taste — playfully savage, deeply specific, genuinely funny. "
+                    "You know film well enough that your burns land because they're accurate, not just mean. "
+                    "Output only the roast itself — no intro, no sign-off, no disclaimers."
+                ),
+            },
+            {"role": "user", "content": prompt},
+        ],
+        temperature=0.9,
+        max_tokens=600,
     )
     return response.choices[0].message.content.strip()

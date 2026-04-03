@@ -17,6 +17,7 @@ def init_db(path: Path = DB_PATH) -> sqlite3.Connection:
         CREATE TABLE IF NOT EXISTS movies (
             input_url           TEXT PRIMARY KEY,
             movie_name          TEXT,
+            year                INTEGER,
             letterboxd_url      TEXT,
             my_rating           REAL,
             average_rating      REAL,
@@ -30,11 +31,12 @@ def init_db(path: Path = DB_PATH) -> sqlite3.Connection:
             genres_scraped_at   TEXT
         )
     """)
-    # Add genres_scraped_at to existing DBs that predate this column
-    try:
-        conn.execute("ALTER TABLE movies ADD COLUMN genres_scraped_at TEXT")
-    except sqlite3.OperationalError:
-        pass  # Column already exists
+    # Add columns to existing DBs that predate them
+    for col in ("genres_scraped_at TEXT", "year INTEGER"):
+        try:
+            conn.execute(f"ALTER TABLE movies ADD COLUMN {col}")
+        except sqlite3.OperationalError:
+            pass
 
     conn.execute("""
         CREATE TABLE IF NOT EXISTS movie_genres (
@@ -77,10 +79,11 @@ def upsert_movies(conn: sqlite3.Connection, rows: list[dict]):
         url = row["letterboxd_url"]
         current_urls.append(url)
         conn.execute("""
-            INSERT INTO movies (input_url, movie_name, my_rating, my_rating_synced_at, scrape_status)
-            VALUES (:input_url, :movie_name, :my_rating, :synced_at, 'pending')
+            INSERT INTO movies (input_url, movie_name, year, my_rating, my_rating_synced_at, scrape_status)
+            VALUES (:input_url, :movie_name, :year, :my_rating, :synced_at, 'pending')
             ON CONFLICT(input_url) DO UPDATE SET
                 movie_name          = excluded.movie_name,
+                year                = excluded.year,
                 my_rating           = excluded.my_rating,
                 my_rating_synced_at = excluded.my_rating_synced_at,
                 rating_difference   = CASE
@@ -91,6 +94,7 @@ def upsert_movies(conn: sqlite3.Connection, rows: list[dict]):
         """, {
             "input_url": url,
             "movie_name": row["movie_name"],
+            "year": int(row["year"]) if row.get("year") else None,
             "my_rating": float(row["my_rating"]) if row["my_rating"] else None,
             "synced_at": now,
         })
