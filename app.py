@@ -7,8 +7,8 @@ Run with: streamlit run app.py
 import csv
 import io
 import os
-import subprocess
 import threading
+import webbrowser
 import time
 import zipfile
 from datetime import datetime, timezone
@@ -33,7 +33,7 @@ EXPORT_URL = "https://letterboxd.com/user/exportdata/"
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
 def open_browser(url: str):
-    subprocess.Popen(["cmd", "/c", "start", "", url], shell=False)
+    webbrowser.open(url)
 
 
 def wait_for_zip(existing: set, timeout: int = 300) -> Path | None:

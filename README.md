@@ -1,77 +1,156 @@
-# Letterboxd Rating Scraper
+# Letterboxd Ratings
 
-Extract average user ratings from Letterboxd for bulk movie lists.
+A local web app that syncs your Letterboxd ratings, enriches them with community data, and generates AI-powered taste profiles and film recommendations — all stored privately on your own machine.
+
+## What it does
+
+- **Sync** your rated films directly from Letterboxd's data export (no credentials stored)
+- **Scrape** community average ratings, genres, cast, and director data for each film
+- **Explore** your ratings in a filterable, colour-coded table with per-genre, per-director, and per-cast breakdowns
+- **Discover** your taste patterns and get 12 personalised film recommendations via GPT-4o-mini
+
+## Prerequisites
+
+- Python 3.11+
+- A [Letterboxd](https://letterboxd.com) account with at least a few rated films
+- An [OpenAI API key](https://platform.openai.com/api-keys) *(optional — only needed for the AI features)*
 
 ## Installation
 
 ```bash
+git clone https://github.com/your-username/letterboxd.git
+cd letterboxd
 pip install -r requirements.txt
 ```
 
-## Usage
-
-### Input CSV Format
-
-Create a CSV file with the following columns:
-
-| Column | Required | Description |
-|--------|----------|-------------|
-| `movie_name` | Yes | Name of the movie |
-| `letterboxd_url` | No | Letterboxd URL (full or short boxd.it URL) |
-
-**Example (`movies_input.csv`):**
-```csv
-movie_name,letterboxd_url
-Arrival,https://boxd.it/aNGk
-The Matrix,
-Inception,https://letterboxd.com/film/inception/
-```
-
-### Running the Scraper
+## Running the app
 
 ```bash
-# Basic usage (outputs to movies_with_ratings.csv)
-python letterboxd_scraper.py movies_input.csv
-
-# Specify output file
-python letterboxd_scraper.py movies_input.csv my_output.csv
-
-# Add custom delay between requests (in seconds)
-python letterboxd_scraper.py movies_input.csv my_output.csv 2.0
+streamlit run app.py
 ```
 
-### Output CSV Format
+Opens at [http://localhost:8501](http://localhost:8501).
 
-The output CSV contains:
+---
+
+## Full UI walkthrough
+
+### Top action bar
+
+Three buttons sit at the top of the page:
+
+| Button | What it does |
+|---|---|
+| **⬇ Sync ratings** | Opens Letterboxd's export page in your real browser, waits up to 5 minutes for the ZIP to land in `~/Downloads`, then imports all rated films into the local database. Removes films you've since unrated. |
+| **▶ Fill gaps (N)** | Scrapes community average ratings, genres, cast, and directors for films that are missing any of that data. N shows how many are pending. Disabled when there's nothing to do. |
+| **↺ Refresh all (N) ⚠** | Clears all scraped data and re-scrapes everything — useful after bulk rating changes or to refresh community averages. |
+
+A timestamp below the buttons shows when ratings were last synced.
+
+Both scrape operations display a live animated progress bar (`[i/N] Film Title`) and an estimated time remaining. You can leave the page and come back.
+
+---
+
+### My Ratings table
+
+The main table shows every rated film with the following columns:
 
 | Column | Description |
-|--------|-------------|
-| `movie_name` | Original movie name |
-| `letterboxd_url` | Resolved full Letterboxd URL |
-| `rating` | Average rating (out of 5) |
-| `rating_count` | Number of ratings |
-| `review_count` | Number of reviews |
-| `status` | `success` or `failed` |
-| `error_message` | Error details if failed |
+|---|---|
+| **Movie** | Clickable link to the film's Letterboxd page |
+| **My Rating** | Your star rating (0.5–5.0), colour-coded orange → white → green |
+| **Avg Rating** | Community average from Letterboxd, same colour scale |
+| **Difference** | Your rating minus the community average — positive means you rated higher than the crowd (green), negative means lower (orange) |
+| **# Ratings** | Total number of community ratings |
+| **# Reviews** | Total number of written reviews |
+| **Genres** | Comma-separated genres scraped from the film's page |
+| **Director** | Director(s) |
+| **Cast** | Top-billed cast members |
+| **Status** | ✅ scraped successfully · ❌ scrape failed · ⏳ pending |
 
-**Example Output:**
-```csv
-movie_name,letterboxd_url,rating,rating_count,review_count,status,error_message
-Arrival,https://letterboxd.com/film/arrival-2016/,4.13,2091077,260870,success,
-The Matrix,https://letterboxd.com/film/the-matrix/,4.32,1500000,100000,success,
+An **Export ⬇** button in the top-right corner downloads the current filtered view as a CSV.
+
+A caption below the table shows how many films are displayed out of your total, and how many have community averages.
+
+#### Filters
+
+Five multiselect dropdowns sit above the table. All filters stack (AND logic):
+
+- **Genre** — filter by one or more genres (e.g. Horror, Drama)
+- **Director** — filter by director name
+- **Cast** — filter by actor name
+- **Status** — filter by scrape status (Success / Failed / Pending)
+- **Popularity** — filter by community rating count tier:
+  - Niche (< 10K)
+  - Emerging (10K–100K)
+  - Mainstream (100K–500K)
+  - Hit (500K–1M)
+  - Blockbuster (1M+)
+
+#### Row selection and single-film refresh
+
+Click any row to select it. A panel appears below the table showing the film name, scrape status, and any error message. A **↺ Refresh** button re-scrapes just that film immediately.
+
+---
+
+### Directors / Cast / Genres summary tables
+
+Three aggregated tables appear below the main table, each showing stats across all your rated films:
+
+| Column | Description |
+|---|---|
+| **# Films** | Number of films you've rated featuring this director / actor / genre |
+| **My Avg** | Your average rating across those films |
+| **Community Avg** | Community average across those films |
+| **Diff** | Your avg minus the community avg, colour-coded the same way as the main table |
+
+- **Directors** — 2+ films threshold
+- **Cast** — 3+ films threshold
+- **Genres** — no threshold
+
+**Click any row** in a summary table to instantly filter the main ratings table to only films matching that director, actor, or genre. Click the same row again to clear the filter.
+
+Each summary table also has its own **Export ⬇** CSV button.
+
+---
+
+### AI features *(requires OpenAI API key)*
+
+Set your key as an environment variable to skip the prompt:
+
+```bash
+export OPENAI_API_KEY=sk-...   # Mac/Linux
+set OPENAI_API_KEY=sk-...      # Windows
 ```
 
-## Features
+Or paste it into the password field in the app — it is never stored anywhere.
 
-- Handles both full and short (boxd.it) URLs
-- Automatically searches for movies by name if no URL provided
-- Follows redirects automatically
-- Respectful scraping with configurable delays
-- Detailed error reporting
-- Progress tracking during bulk processing
+All three AI features display an animated progress bar while the API call is in flight, and show elapsed time when complete.
 
-## Notes
+#### Taste Profile
 
-- Default delay between requests is 1 second (be respectful to Letterboxd servers)
-- For large batches, consider increasing the delay
-- Movies not found on Letterboxd will be marked as failed with an error message
+A ~250-word written analysis of your film taste, covering:
+- Genre territory and preferences
+- Directorial patterns and recurring collaborators
+- Themes and tonal tendencies
+- Where you diverge from the crowd (contrarian picks)
+
+Click **Generate taste profile** to run it. Click **Regenerate** to get a fresh version.
+
+#### Roast Profile 🔥
+
+The same analysis played entirely for laughs — a comedic takedown of your cinematic taste. Click **Generate ROAST profile** to run it independently.
+
+#### Watch Later
+
+12 personalised film recommendations based on your full taste profile and watch history. The model is given your taste summary plus your complete list of rated films and told to exclude anything you've already seen.
+
+Each recommendation includes a title, year, and a short reason why it matches your taste.
+
+Click **Generate recommendations** to run it. Click **Regenerate** for a fresh list.
+
+---
+
+## Privacy
+
+All data is stored in a local SQLite database (`letterboxd.db`) on your machine. Nothing is sent to any server other than the OpenAI API when you use the AI features. Your Letterboxd credentials are never touched — the export uses your own browser session.

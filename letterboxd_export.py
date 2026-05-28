@@ -8,8 +8,8 @@ into movies_input.csv for the scraper.
 
 import csv
 import io
-import subprocess
 import sys
+import webbrowser
 import time
 import zipfile
 from pathlib import Path
@@ -21,7 +21,7 @@ DOWNLOADS_DIR = Path.home() / "Downloads"
 
 def open_browser(url: str):
     """Open a URL in the default browser."""
-    subprocess.Popen(["cmd", "/c", "start", "", url], shell=False)
+    webbrowser.open(url)
 
 
 def wait_for_zip_download(timeout: int = 300) -> Path:

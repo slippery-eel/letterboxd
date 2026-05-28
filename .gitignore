@@ -19,3 +19,6 @@ venv/
 
 # Claude Code local settings (may contain credentials)
 .claude/
+
+# Project instructions (developer-only)
+CLAUDE.md
