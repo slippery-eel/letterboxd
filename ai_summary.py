@@ -6,9 +6,12 @@ Public API:
     build_taste_prompt(conn) -> str          # human-facing taste profile input
     generate_taste_summary(prompt, api_key) -> str
 
-    build_recommender_context(conn) -> str   # abstract, title-free machine context
-    build_recs_prompt(recommender_context, watched_names) -> str
-    generate_watch_later(prompt, api_key, watched_names) -> str
+    build_roast_prompt(conn) -> str          # same data, comedic framing
+    generate_roast_summary(prompt, api_key) -> str
+
+    build_recommender_context_from_db(conn, api_key) -> str  # GPT-distilled, title-free signals
+    build_recs_prompt(recommender_context, n=20) -> str
+    generate_watch_later(prompt, api_key, watched_names, target=12) -> str
 """
 
 import json
@@ -285,34 +288,6 @@ Use **bold** for film titles, *italics* for director names. Aim for ~250 words t
 """.strip()
 
 
-def build_recommender_context(conn: sqlite3.Connection) -> str:
-    """
-    Build an abstract, title-free taste signal context for the recommender.
-    Contains only genre, director, and pattern signals — no specific film titles
-    that could prime the model to re-recommend watched films.
-    """
-    top_directors           = _get_top_directors(conn, n=8)
-    top_genres, bot_genres  = _get_genre_extremes(conn, n=5)
-    top_pairs,  bot_pairs   = _get_genre_pair_extremes(conn, n=5)
-
-    return f"""## Viewer taste signals
-
-### Highest-rated genres (personal avg, min. 2 films)
-{_fmt_simple_list(top_genres, "genre", ["film_count", "my_avg"])}
-
-### Lowest-rated genres
-{_fmt_simple_list(bot_genres, "genre", ["film_count", "my_avg"])}
-
-### Best genre combinations (min. 2 films)
-{_fmt_simple_list(top_pairs, "genre_pair", ["film_count", "my_avg"])}
-
-### Worst genre combinations
-{_fmt_simple_list(bot_pairs, "genre_pair", ["film_count", "my_avg"])}
-
-### Favourite directors (personal avg, min. 2 films)
-{_fmt_simple_list(top_directors, "director", ["film_count", "my_avg"])}""".strip()
-
-
 def build_recs_prompt(recommender_context: str, n: int = 20) -> str:
     """Build the recommendations prompt from taste signals.
 
@@ -479,52 +454,6 @@ def build_recommender_context_from_db(conn: sqlite3.Connection, api_key: str) ->
                     "- Preserve nuance: if the viewer has contradictory preferences (e.g. loves both "
                     "slow-burn and tightly-plotted thrillers), capture both\n\n"
                     f"## Rating data\n{data_section}"
-                ),
-            },
-        ],
-        temperature=0.3,
-        max_tokens=500,
-    )
-    return response.choices[0].message.content.strip()
-
-
-def distil_recommender_context(taste_summary: str, api_key: str) -> str:
-    """
-    Distil the human-facing taste prose into abstract, title-free thematic
-    signals for use as the recommender context.
-    """
-    client = OpenAI(api_key=api_key)
-    response = client.chat.completions.create(
-        model="gpt-4o-mini",
-        messages=[
-            {
-                "role": "system",
-                "content": (
-                    "You extract abstract thematic signals from film taste profiles. "
-                    "Output only structured signals — no film titles, no director names, "
-                    "no commentary, no intro or sign-off."
-                ),
-            },
-            {
-                "role": "user",
-                "content": (
-                    "From the taste profile below, extract the viewer's core thematic "
-                    "preferences as abstract signals for a film recommender.\n\n"
-                    "Output bullet points under exactly these five headers:\n"
-                    "### Themes & moods\n"
-                    "### Narrative preferences\n"
-                    "### Stylistic tendencies\n"
-                    "### Pacing preferences\n"
-                    "### What to avoid\n\n"
-                    "Each bullet describes a pattern abstractly — no film titles, no director "
-                    "names. Examples of good bullets: "
-                    "'slow-burn tension with psychological depth', "
-                    "'non-linear narratives that reward close attention', "
-                    "'broad crowd-pleasing comedies without dramatic weight'. "
-                    "Preserve specific and distinguishing traits. Avoid generic descriptors "
-                    "like 'enjoys drama' unless paired with a more precise qualifier. "
-                    "If the viewer has contradictory preferences, capture both.\n\n"
-                    f"## Taste profile\n{taste_summary}"
                 ),
             },
         ],

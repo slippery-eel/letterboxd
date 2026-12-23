@@ -18,7 +18,7 @@ A local web app that syncs your Letterboxd ratings, enriches them with community
 ## Installation
 
 ```bash
-git clone https://github.com/your-username/letterboxd.git
+git clone https://github.com/slippery-eel/letterboxd.git
 cd letterboxd
 pip install -r requirements.txt
 ```
@@ -143,9 +143,11 @@ The same analysis played entirely for laughs — a comedic takedown of your cine
 
 #### Watch Later
 
-12 personalised film recommendations based on your full taste profile and watch history. The model is given your taste summary plus your complete list of rated films and told to exclude anything you've already seen.
+12 personalised film recommendations. It works in two steps: first, GPT distils your rating data into abstract taste signals (themes, narrative style, pacing, what to avoid) with no film or people names, so it isn't nudged towards films you've already seen. Then it asks for 20 candidates, and the app itself filters out anything you've already rated, retrying up to 3 times until it has 12 new picks. Your watched list is never sent to the model.
 
-Each recommendation includes a title, year, and a short reason why it matches your taste.
+It runs independently of the Taste Profile — you don't need to generate that first.
+
+Each recommendation includes the title, year, director, a one-line description, and a short reason why it matches your taste.
 
 Click **Generate recommendations** to run it. Click **Regenerate** for a fresh list.
 
