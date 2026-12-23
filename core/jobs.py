@@ -169,7 +169,8 @@ class JobManager:
         self._jobs: dict[str, Job] = {}
         self._active: Job | None = None
 
-    def _start(self, kind: str, target: Callable[..., None], **kwargs) -> Job:
+    def start(self, kind: str, target: Callable[..., None], **kwargs) -> Job:
+        """Run target(job, db_path=..., **kwargs) in a thread. Raises JobBusyError if one is running."""
         with self._lock:
             if self._active and self._active.status == "running":
                 raise JobBusyError(f"A {self._active.kind} job is already running ({self._active.id})")
@@ -187,10 +188,10 @@ class JobManager:
             pass  # already recorded on the job by the job body
 
     def start_scrape(self, **kwargs) -> Job:
-        return self._start("scrape", run_scrape, **kwargs)
+        return self.start("scrape", run_scrape, **kwargs)
 
     def start_import(self, **kwargs) -> Job:
-        return self._start("import", run_import, **kwargs)
+        return self.start("import", run_import, **kwargs)
 
     def get(self, job_id: str) -> Job | None:
         return self._jobs.get(job_id)

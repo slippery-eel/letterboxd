@@ -173,7 +173,31 @@ python -m core.cli watchlist --max-runtime 60     # short films on your watchlis
 python -m core.cli check                          # live check that the parser still works (1 request)
 ```
 
-Tests (offline, `pip install pytest`):
+### API (phase 2)
+
+A local FastAPI server over the new data layer. The new frontend will be built on it; for now you can explore it in the interactive docs.
+
+```bash
+python run.py              # http://127.0.0.1:8000, opens the API docs at /docs
+```
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/stats`, `GET /api/overview` | Counts, averages, your vs community rating distribution, decades, top genres |
+| `GET /api/films` | Films in a `scope` (`rated`, `watched`, `watchlist`, `liked`, `favorites`, `all`), filterable by genre, director, actor, country, language, decade, popularity, status, runtime, your rating, community rating, year and title search; sortable and pageable |
+| `GET /api/films/{id}` | One film (id = boxd.it code) with full cast, diary entries, reviews and lists |
+| `GET /api/summary/{genres\|directors\|actors\|countries\|studios\|decades}` | Aggregated stats per scope (`top_billed=N` counts leads only) |
+| `GET /api/filters` | Values and counts for filter dropdowns |
+| `POST /api/jobs/scrape`, `POST /api/jobs/import`, `POST /api/import/upload` | Start a background scrape, wait for an export in Downloads, or import an uploaded ZIP |
+| `GET /api/jobs/{id}/events` | Live progress as server-sent events; also `GET /api/jobs/{id}`, `POST /api/jobs/{id}/cancel` |
+| `POST /api/films/{id}/scrape` | Re-scrape one film immediately |
+
+Example: short films on your watchlist, best rated first:
+`/api/films?scope=watchlist&runtime_max=59&sort=avg_rating&order=desc`
+
+The server only listens on `127.0.0.1` and has no login, so don't expose it to a network.
+
+Tests (offline, `pip install pytest httpx`):
 
 ```bash
 python -m pytest tests -q
