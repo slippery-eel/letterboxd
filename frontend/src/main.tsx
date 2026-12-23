@@ -7,6 +7,7 @@ import { Shell } from "./components/Shell";
 import { LibraryPage } from "./pages/Library";
 import { ComingSoon } from "./pages/ComingSoon";
 import { WatchlistPage } from "./pages/Watchlist";
+import { OverviewPage } from "./pages/Overview";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: false } },
@@ -18,7 +19,7 @@ createRoot(document.getElementById("root")!).render(
       <BrowserRouter>
         <Routes>
           <Route element={<Shell />}>
-            <Route index element={<ComingSoon page="overview" />} />
+            <Route index element={<OverviewPage />} />
             <Route path="library" element={<LibraryPage />} />
             <Route path="watchlist" element={<WatchlistPage />} />
             <Route path="insights" element={<ComingSoon page="insights" />} />

@@ -355,6 +355,9 @@ def filter_options(conn: sqlite3.Connection, scope: str = "rated", people_limit:
     }
 
 
+OVERVIEW_MIN_GENRE_FILMS = 8
+
+
 def overview(conn: sqlite3.Connection) -> dict:
     """Headline numbers and distributions for the Overview page."""
     one = lambda sql, *p: conn.execute(sql, p).fetchone()  # noqa: E731
@@ -382,5 +385,15 @@ def overview(conn: sqlite3.Connection) -> dict:
         "liked": one("SELECT COUNT(*) FROM user_films WHERE liked")[0],
         "rating_distribution": [{"rating": b, "mine": mine.get(b, 0), "crowd": crowd.get(b, 0)} for b in buckets],
         "decades": summary(conn, "decades", scope="watched"),
-        "top_genres": summary(conn, "genres", scope="rated", limit=10),
+        # Genres with enough rated films for an average to mean something, for the you-vs-crowd chart.
+        "genres": summary(conn, "genres", scope="rated", min_films=OVERVIEW_MIN_GENRE_FILMS),
+        "directors": summary(conn, "directors", scope="rated", min_films=3, limit=15),
+        # One point per rated film that has a crowd average: you vs the crowd.
+        "scatter": [
+            {"id": code_from_film_id(r[0]), "title": r[1], "year": r[2], "rating": r[3], "avg_rating": r[4]}
+            for r in conn.execute("""
+                SELECT f.film_id, f.title, f.year, u.rating, f.avg_rating
+                FROM user_films u JOIN films f USING (film_id)
+                WHERE u.rating IS NOT NULL AND f.avg_rating IS NOT NULL ORDER BY f.title""")
+        ],
     }

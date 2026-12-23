@@ -109,8 +109,20 @@ export interface Overview {
   watchlist: { count: number; hours: number; runtime_known: number; under_60_min: number; series: number };
   liked: number;
   rating_distribution: { rating: number; mine: number; crowd: number }[];
-  decades: { label: number; film_count: number; my_avg: number | null; community_avg: number | null }[];
-  top_genres: { label: string; film_count: number; my_avg: number | null; community_avg: number | null; diff: number | null }[];
+  decades: SummaryRow<number>[];
+  genres: SummaryRow[];
+  directors: SummaryRow[];
+  scatter: { id: string; title: string; year: number | null; rating: number; avg_rating: number }[];
+}
+
+export interface SummaryRow<L = string> {
+  label: L;
+  film_count: number;
+  rated_count: number;
+  my_avg: number | null;
+  community_avg: number | null;
+  diff: number | null;
+  avg_runtime: number | null;
 }
 
 export interface JobSnapshot {

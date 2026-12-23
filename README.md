@@ -200,7 +200,13 @@ So far it has:
   - **Top 3 picks:** your three best fits for that choice, with a Shuffle button for more ideas, then the whole list below, sorted by fit.
   - **Fit score:** a predicted rating for any film you haven't rated. It starts from the community average, adjusts for how you usually rate, then for how you've rated films with the same director, genres, lead actors, countries and decade. Each prediction lists its main reasons, e.g. "▲ 0.48 David Lynch · director · 10 films".
   - **Accuracy:** checked by leaving each of your 607 rated films out in turn and predicting it. The fit score was off by 0.44 stars on average, against 0.49 for the community average alone. Re-check any time with `python -m core.fit`.
-- **Overview and Insights:** placeholders until phases 5 and 6.
+- **Overview** (phase 5): "A life in the dark". Hours watched and headline numbers, then five charts:
+  - **You vs the crowd:** a dot per rated film, your stars against the Letterboxd average, with the films you disagree with most named.
+  - **How you rate:** how often you give each rating, against the crowd's averages for the same films.
+  - **Genres you rate against the grain:** your average minus the crowd's, per genre.
+  - **Directors you return to** and **When your films were made** (by decade).
+  - Hover any mark for the numbers; click a dot, genre, director or decade to open those films in the Library. Every chart has a table view.
+- **Insights:** placeholder until phase 6.
 
 For live-reload development, run `python run.py --no-browser` and `npm run dev` (in `frontend/`) together, then open http://localhost:5173.
 

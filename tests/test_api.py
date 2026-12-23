@@ -69,6 +69,8 @@ def test_stats_and_overview(setup):
     assert o["watchlist"] == {"count": 2, "hours": 3, "runtime_known": 2, "under_60_min": 1, "series": 0}
     dist = {d["rating"]: d for d in o["rating_distribution"]}
     assert dist[4.5]["mine"] == 1 and dist[3.5]["crowd"] == 1
+    assert o["scatter"] == [{"id": "A", "title": "Alpha", "year": 2001, "rating": 4.5, "avg_rating": 3.5}]
+    assert o["genres"] == []   # under the minimum film count
 
 
 def test_films_scopes_and_shape(setup):
