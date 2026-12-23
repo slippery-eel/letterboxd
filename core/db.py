@@ -45,9 +45,14 @@ def utcnow() -> str:
 
 # ── Connection & schema ───────────────────────────────────────────────────────
 
-def connect(path: Path | str = DB_PATH) -> sqlite3.Connection:
-    """Open a connection with the new schema in place. One connection per thread."""
-    conn = sqlite3.connect(path, timeout=30)
+def connect(path: Path | str = DB_PATH, check_same_thread: bool = True) -> sqlite3.Connection:
+    """Open a connection with the new schema in place.
+
+    Never share a connection between concurrent users. check_same_thread=False is for the API,
+    where FastAPI may open a request's connection on one worker thread and use it on another
+    (still one request at a time).
+    """
+    conn = sqlite3.connect(path, timeout=30, check_same_thread=check_same_thread)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")  # lets the UI read while a scrape job writes

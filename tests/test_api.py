@@ -246,3 +246,36 @@ def test_single_film_scrape(setup, monkeypatch):
     assert client.post("/api/films/B/scrape").status_code == 502
     assert client.get("/api/films/B").json()["scrape_status"] == "failed"
     assert client.post("/api/films/nope/scrape").status_code == 404
+
+
+
+def test_real_server_handles_concurrent_requests(setup):
+    """Regression: under uvicorn, FastAPI opened the per-request SQLite connection on one worker
+    thread and used it on another ("SQLite objects created in a thread…"). TestClient doesn't
+    reproduce that, so this runs a real server."""
+    import socket
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    import httpx
+    import uvicorn
+
+    client, _, _ = setup
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(client.app, host="127.0.0.1", port=port, log_level="error", ws="none"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    try:
+        deadline = time.time() + 10
+        while not server.started and time.time() < deadline:
+            time.sleep(0.05)
+        base = f"http://127.0.0.1:{port}"
+        paths = ["/api/stats", "/api/films?scope=all", "/api/overview", "/api/filters", "/api/films/A"] * 10
+        with httpx.Client(base_url=base, timeout=10) as http, ThreadPoolExecutor(8) as pool:
+            codes = list(pool.map(lambda p: http.get(p).status_code, paths))
+        assert codes == [200] * len(paths)
+    finally:
+        server.should_exit = True
+        thread.join(timeout=10)

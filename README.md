@@ -173,6 +173,32 @@ python -m core.cli watchlist --max-runtime 60     # short films on your watchlis
 python -m core.cli check                          # live check that the parser still works (1 request)
 ```
 
+### App (phase 3): Reel
+
+The new interface: a dark, poster-led React app served by the API.
+
+```bash
+cd frontend
+npm install        # once
+npm run build      # after frontend changes
+cd ..
+python run.py      # opens http://127.0.0.1:8000
+```
+
+So far it has:
+- **Library:** your films as a poster wall or a sortable table, switchable between Rated, Watched, Watchlist, Liked and Everything.
+  - **Filters:** search, plus genre, director, cast, country, decade, popularity and runtime (e.g. "Under 1 hr"), each searchable.
+  - **Shareable URLs:** every view is a URL, so it can be bookmarked and the back button works.
+  - **TV:** series on your watchlist are tagged.
+- **Film drawer:** backdrop, poster, your rating against the crowd, cast in billing order, your review, diary and lists. Click a director, genre or actor to filter by them, or refresh the film's data.
+- **Sync panel** (sidebar):
+  - **Sync Letterboxd:** opens the export page and imports the ZIP when it lands in Downloads.
+  - **Upload:** you can also drop the ZIP anywhere on the page.
+  - **Fetch:** scrapes missing details, with live progress and a cancel button.
+- **Overview and Insights:** placeholders until phases 5 and 6.
+
+For live-reload development, run `python run.py --no-browser` and `npm run dev` (in `frontend/`) together, then open http://localhost:5173.
+
 ### API (phase 2)
 
 A local FastAPI server over the new data layer. The new frontend will be built on it; for now you can explore it in the interactive docs.

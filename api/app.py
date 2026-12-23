@@ -60,7 +60,8 @@ def create_app(db_path: Path | str | None = None, open_browser=webbrowser.open) 
                        allow_methods=["*"], allow_headers=["*"])
 
     def get_conn() -> Iterator[sqlite3.Connection]:
-        conn = db.connect(db_path)
+        # FastAPI may run this dependency and the endpoint on different threadpool threads.
+        conn = db.connect(db_path, check_same_thread=False)
         try:
             yield conn
         finally:

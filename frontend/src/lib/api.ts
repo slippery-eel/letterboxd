@@ -1,0 +1,163 @@
+// Typed client for the FastAPI backend (api/app.py). All paths are relative: in dev Vite proxies
+// /api to :8000, in production FastAPI serves this bundle itself.
+
+export type Scope = "rated" | "watched" | "watchlist" | "liked" | "favorites" | "all";
+export type Popularity = "niche" | "emerging" | "mainstream" | "hit" | "blockbuster";
+export type SortKey =
+  | "title" | "year" | "rating" | "avg_rating" | "diff" | "rating_count"
+  | "runtime" | "added" | "rated_at" | "watched_at";
+
+export interface Film {
+  id: string;
+  film_id: string;
+  title: string;
+  year: number | null;
+  slug: string | null;
+  letterboxd_url: string | null;
+  tmdb_id: number | null;
+  tmdb_type: string | null;
+  imdb_id: string | null;
+  runtime_min: number | null;
+  release_date: string | null;
+  poster_url: string | null;
+  backdrop_url: string | null;
+  languages: string[];
+  avg_rating: number | null;
+  rating_count: number | null;
+  review_count: number | null;
+  popularity: Popularity | null;
+  scrape_status: "ok" | "failed" | "pending";
+  scrape_error: string | null;
+  scraped_at: string | null;
+  rating: number | null;
+  rated_at: string | null;
+  watched: boolean | null;
+  watched_at: string | null;
+  in_watchlist: boolean | null;
+  watchlist_added_at: string | null;
+  liked: boolean | null;
+  favorite: boolean | null;
+  diff: number | null;
+  genres: string[];
+  directors: string[];
+  cast: string[];
+  countries: string[];
+  studios: string[];
+}
+
+export interface FilmDetail extends Film {
+  diary: { watched_date: string | null; logged_at: string | null; rating: number | null; rewatch: number; tags: string | null }[];
+  reviews: { watched_date: string | null; logged_at: string | null; rating: number | null; review: string }[];
+  lists: { list_id: string; name: string; position: number }[];
+}
+
+export interface FilmPage {
+  total: number;
+  items: Film[];
+}
+
+export interface Option {
+  value: string | number;
+  count: number;
+}
+
+export interface FilterOptions {
+  genres: Option[];
+  directors: Option[];
+  actors: Option[];
+  countries: Option[];
+  decades: Option[];
+  languages: Option[];
+  popularity: Popularity[];
+  runtime: { min: number | null; max: number | null };
+  year: { min: number | null; max: number | null };
+}
+
+export interface Stats {
+  films: number;
+  rated: number;
+  watched: number;
+  watchlist: number;
+  liked: number;
+  scraped_ok: number;
+  scrape_failed: number;
+  needs_scrape: number;
+  with_runtime: number;
+  last_sync: string | null;
+  last_import: { source: string; exported_at: string | null; finished_at: string | null } | null;
+}
+
+export interface JobSnapshot {
+  id: string;
+  kind: "scrape" | "import";
+  status: "running" | "done" | "cancelled" | "failed";
+  message: string;
+  total: number;
+  done: number;
+  ok: number;
+  failed: number;
+  current: string | null;
+  elapsed_s: number;
+  eta_s: number | null;
+  errors: { title: string; error: string }[];
+  result: Record<string, unknown> | null;
+}
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, init);
+  if (!res.ok) {
+    let detail = res.statusText;
+    try {
+      const body = await res.json();
+      detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
+    } catch {
+      /* not JSON */
+    }
+    throw new ApiError(res.status, detail);
+  }
+  return res.json() as Promise<T>;
+}
+
+function qs(params: Record<string, unknown>): string {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v === undefined || v === null || v === "") continue;
+    if (Array.isArray(v)) v.forEach((x) => sp.append(k, String(x)));
+    else sp.set(k, String(v));
+  }
+  const s = sp.toString();
+  return s ? `?${s}` : "";
+}
+
+const post = <T>(path: string, body?: unknown) =>
+  request<T>(path, {
+    method: "POST",
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+export const api = {
+  stats: () => request<Stats>("/api/stats"),
+  films: (params: Record<string, unknown>) => request<FilmPage>(`/api/films${qs(params)}`),
+  film: (id: string) => request<FilmDetail>(`/api/films/${encodeURIComponent(id)}`),
+  filters: (scope: Scope) => request<FilterOptions>(`/api/filters${qs({ scope })}`),
+  rescrape: (id: string) => post<FilmDetail>(`/api/films/${encodeURIComponent(id)}/scrape`),
+  activeJob: () => request<JobSnapshot | null>("/api/jobs/active"),
+  startScrape: (body: { limit?: number; include_stale?: boolean; full_refresh?: boolean } = {}) =>
+    post<JobSnapshot>("/api/jobs/scrape", body),
+  startImport: (body: { open_export_page?: boolean; force?: boolean } = {}) =>
+    post<JobSnapshot>("/api/jobs/import", body),
+  uploadExport: (file: File, force = false) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return request<JobSnapshot>(`/api/import/upload${qs({ force: force || undefined })}`, { method: "POST", body: fd });
+  },
+  cancelJob: (id: string) => post<JobSnapshot>(`/api/jobs/${id}/cancel`),
+  jobEventsUrl: (id: string) => `/api/jobs/${id}/events`,
+};

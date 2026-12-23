@@ -1,0 +1,89 @@
+import { useState } from "react";
+import clsx from "clsx";
+import type { Film } from "../lib/api";
+import { diffTone, signed } from "../lib/format";
+
+/** Five stars with fractional fill (ratings are 0.5–5). */
+export function Stars({ value, size = 12, className }: { value: number | null; size?: number; className?: string }) {
+  if (value == null) return null;
+  return (
+    <span className={clsx("inline-flex items-center gap-[2px]", className)} aria-label={`${value} out of 5`}>
+      {[0, 1, 2, 3, 4].map((i) => {
+        const fill = Math.max(0, Math.min(1, value - i));
+        return (
+          <svg key={i} width={size} height={size} viewBox="0 0 24 24" aria-hidden>
+            <defs>
+              <linearGradient id={`s${i}-${fill}`}>
+                <stop offset={`${fill * 100}%`} stopColor="currentColor" />
+                <stop offset={`${fill * 100}%`} stopColor="currentColor" stopOpacity="0.16" />
+              </linearGradient>
+            </defs>
+            <path
+              fill={`url(#s${i}-${fill})`}
+              d="M12 2.8l2.75 5.72 6.25.83-4.56 4.36 1.12 6.21L12 16.9l-5.56 3.02 1.12-6.21L3 9.35l6.25-.83z"
+            />
+          </svg>
+        );
+      })}
+    </span>
+  );
+}
+
+export function DiffBadge({ diff, className }: { diff: number | null; className?: string }) {
+  if (diff == null) return null;
+  return (
+    <span className={clsx("num text-xs font-medium", diffTone(diff), className)} title="Your rating minus the community average">
+      {signed(diff)}
+    </span>
+  );
+}
+
+/** Poster with graceful fallback: a typographic card while there's no image (or it fails). */
+export function Poster({ film, className, sizes }: { film: Pick<Film, "title" | "year" | "poster_url">; className?: string; sizes?: string }) {
+  const [failed, setFailed] = useState(false);
+  const src = film.poster_url && !failed ? film.poster_url : null;
+  return (
+    <div className={clsx("relative aspect-[2/3] overflow-hidden bg-ink-800", className)}>
+      {src ? (
+        <img
+          src={src}
+          alt=""
+          sizes={sizes}
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+      ) : (
+        <div
+          className="absolute inset-0 flex flex-col justify-end p-3"
+          style={{
+            background: `radial-gradient(120% 70% at 0% 0%, hsl(${hue(film.title)} 45% 22% / 0.55), transparent 60%), linear-gradient(160deg, var(--color-ink-750), var(--color-ink-900))`,
+          }}
+        >
+          <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-gold-400/30 to-transparent" />
+          <p className="display line-clamp-4 text-lg leading-tight text-fog-300">{film.title}</p>
+          {film.year && <p className="num mt-1 text-[11px] text-fog-600">{film.year}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Stable hue per title, kept in warm/cool film-stock ranges. */
+function hue(title: string) {
+  let h = 0;
+  for (const ch of title) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const palette = [28, 36, 200, 215, 345, 160, 260];
+  return palette[h % palette.length];
+}
+
+export function Spinner({ className }: { className?: string }) {
+  return (
+    <svg className={clsx("animate-spin", className)} width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.2" strokeWidth="3" />
+      <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  );
+}

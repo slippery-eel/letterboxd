@@ -1,0 +1,138 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource/instrument-serif/400.css";
+@import "@fontsource/instrument-serif/400-italic.css";
+
+/* ── Design tokens ─────────────────────────────────────────────────────────
+   Ink: warm near-blacks.  Fog: warm off-whites.  Gold: the single accent
+   ("projector light"), also = rated above the crowd.  Frost = rated below. */
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Instrument Serif", ui-serif, Georgia, serif;
+
+  --color-ink-950: #09090b;
+  --color-ink-900: #0f0f12;
+  --color-ink-850: #141418;
+  --color-ink-800: #1a1a1f;
+  --color-ink-750: #222228;
+  --color-ink-700: #2c2c33;
+  --color-ink-600: #3a3a42;
+
+  --color-fog-50: #f6f3ee;
+  --color-fog-100: #ece8e1;
+  --color-fog-300: #bdb8af;
+  --color-fog-400: #9c978e;
+  --color-fog-500: #7d7972;
+  --color-fog-600: #5f5c57;
+
+  --color-gold-200: #f7dcaa;
+  --color-gold-300: #f0c886;
+  --color-gold-400: #e8b562;
+  --color-gold-500: #d29a3c;
+  --color-gold-600: #a8772a;
+
+  --color-frost-300: #a9c4e6;
+  --color-frost-400: #84a9d8;
+  --color-frost-500: #5f87bd;
+
+  --color-danger-400: #e07a6b;
+
+  --shadow-poster: 0 1px 0 0 rgb(255 255 255 / 0.04) inset, 0 18px 40px -18px rgb(0 0 0 / 0.9);
+  --shadow-lift: 0 1px 0 0 rgb(255 255 255 / 0.06) inset, 0 30px 60px -20px rgb(0 0 0 / 0.95),
+    0 0 0 1px rgb(232 181 98 / 0.25);
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background: var(--color-ink-950);
+  }
+  body {
+    @apply bg-ink-950 font-sans text-fog-100 antialiased;
+    font-feature-settings: "cv11", "ss01";
+    min-height: 100vh;
+  }
+  /* Film grain: fixed SVG noise, barely there. */
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 100;
+    opacity: 0.045;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  ::selection {
+    background: rgb(232 181 98 / 0.35);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-gold-400);
+    outline-offset: 2px;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-ink-700) transparent;
+  }
+}
+
+/* Custom utilities (Tailwind v4: @utility so they can be @apply'd and take variants). */
+@utility num {
+  font-variant-numeric: tabular-nums;
+}
+@utility display {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+@utility eyebrow {
+  @apply text-[11px] font-medium uppercase tracking-[0.18em] text-fog-500;
+}
+@utility surface {
+  @apply rounded-2xl border border-white/[0.06] bg-ink-900/80;
+}
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-medium
+    transition-[background-color,color,box-shadow,transform] duration-200 disabled:pointer-events-none disabled:opacity-40;
+}
+@utility btn-primary {
+  @apply btn bg-gold-400 text-ink-950 hover:bg-gold-300 active:scale-[0.98];
+}
+@utility btn-ghost {
+  @apply btn border border-white/[0.08] bg-white/[0.03] text-fog-100 hover:border-white/[0.16] hover:bg-white/[0.06];
+}
+@utility chip {
+  @apply inline-flex h-8 items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 text-[13px]
+    text-fog-300 transition-colors hover:border-white/[0.16] hover:text-fog-100;
+  &[data-active="true"] {
+    @apply border-gold-400/40 bg-gold-400/10 text-gold-200;
+  }
+}
+
+/* Long poster grids: let the browser skip offscreen layout/paint. */
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes pop {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes sheet-in {
+  from { transform: translateX(32px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}
