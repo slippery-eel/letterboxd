@@ -3,7 +3,7 @@
 A local web app for your Letterboxd history. It imports your data export, fills in details from each film's Letterboxd page, and lets you browse, chart and get recommendations from it. Everything is stored in a SQLite file on your own machine.
 
 - **Library:** every film you've rated, watched, liked or saved, as a poster wall or a table, with filters for almost anything.
-- **Watchlist:** "What's on tonight?" Pick a length and get the films you're most likely to love, each with a predicted rating and the reasons for it.
+- **Watchlist:** pick a length and get the films you're most likely to love, each with a predicted rating and the reasons for it.
 - **Overview:** charts of how you rate against the crowd, by genre, director and decade.
 - **Insights:** an AI-written taste profile, a roast of your taste, and 12 recommendations for films you haven't seen (needs an OpenAI API key).
 
@@ -48,7 +48,7 @@ Each export is a full snapshot, so importing one replaces what's stored: a film 
 
 ### Overview
 - **Headline:** hours watched and a few key numbers.
-- **Charts:** you vs the crowd (one dot per rated film), how often you give each rating, genres you rate above or below the crowd, the directors you return to, and your films by decade.
+- **Charts:** you vs the crowd (one dot per rated film), how often you give each rating, genres you rate above or below the crowd, your most-rated directors, and your films by decade.
 - **Interaction:** hover any mark for its numbers. Click a dot, genre, director or decade to open those films in the Library. Every chart has a table view.
 
 ### Insights (needs an OpenAI API key)

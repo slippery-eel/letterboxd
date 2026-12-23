@@ -74,15 +74,14 @@ function Hero({ o }: { o: Overview }) {
   ];
   return (
     <header>
-      <p className="eyebrow">Overview</p>
-      <h1 className="display mt-4 text-6xl leading-[0.95] text-fog-50 md:text-7xl">A life in the dark</h1>
+      <h1 className="display text-6xl leading-none text-fog-50">Overview</h1>
       <div className="mt-10 flex flex-wrap items-end gap-x-6 gap-y-2">
         <p className="text-[64px] font-semibold leading-none tracking-[-0.03em] text-fog-50 md:text-[84px]">
           {(o.watched.runtime_known ? o.watched.hours : o.watched.count).toLocaleString()}
         </p>
         {o.watched.runtime_known ? (
           <p className="pb-2 text-[15px] leading-snug text-fog-400">
-            hours in front of a screen
+            hours watched
             <br />
             <span className="text-fog-500">
               across {o.watched.count.toLocaleString()} films watched
@@ -311,7 +310,7 @@ function Distribution({ o, className }: { o: Overview; className?: string }) {
   return (
     <ChartCard
       className={className}
-      title="How you rate"
+      title="Rating distribution"
       subtitle="How often you give each rating, against the crowd's average for the same films (rounded to the nearest ½)."
       legend={
         <>
@@ -409,7 +408,7 @@ function Genres({ rows, className }: { rows: SummaryRow[]; className?: string })
   return (
     <ChartCard
       className={className}
-      title="Genres you rate against the grain"
+      title="Genres vs the crowd"
       subtitle="Your average rating minus the crowd's, per genre with 8 or more rated films. Click a genre to see its films."
       legend={
         <>
@@ -504,7 +503,7 @@ function Directors({ rows, className }: { rows: SummaryRow[]; className?: string
   return (
     <ChartCard
       className={className}
-      title="Directors you return to"
+      title="Top directors"
       subtitle="Most-rated directors, with how far your average sits from the crowd's. Click one to see their films."
       table={<SummaryTable rows={rows} labelHeader="Director" />}
     >
@@ -589,7 +588,7 @@ function Decades({ rows, className }: { rows: SummaryRow<number>[]; className?: 
   return (
     <ChartCard
       className={className}
-      title="When your films were made"
+      title="Films by decade"
       subtitle="Films you've watched, by decade of release. Click a decade to browse it."
       table={<SummaryTable rows={data} labelHeader="Decade" label={(r) => `${r.label}s`} />}
     >

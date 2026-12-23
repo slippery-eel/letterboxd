@@ -93,6 +93,14 @@ def test_watchlist_short_films_sorted_by_rating(setup):
     assert [f["title"] for f in r["items"]] == ["Short"]
 
 
+def test_sort_by_genre_and_lead_actor(setup):
+    client, _, _ = setup
+    for key in ("genre", "lead"):
+        for order in ("asc", "desc"):
+            r = client.get(f"/api/films?scope=all&sort={key}&order={order}")
+            assert r.status_code == 200 and r.json()["total"] >= 1
+
+
 def test_filters_combine(setup):
     client, _, _ = setup
     q = lambda **p: [f["title"] for f in client.get("/api/films", params={"scope": "all", "sort": "title", **p}).json()["items"]]  # noqa: E731

@@ -9,12 +9,12 @@ import { FilmDrawer } from "../components/FilmDrawer";
 import { Spinner } from "../components/ui";
 
 const HEADINGS: Record<Scope, { title: string; blurb: string }> = {
-  rated: { title: "Your ratings", blurb: "Every film you've scored, against the crowd." },
-  watched: { title: "Everything watched", blurb: "Rated or not, every film you've logged." },
-  watchlist: { title: "The watchlist", blurb: "What's waiting. Filter by runtime for a quick one tonight." },
-  liked: { title: "Films you loved", blurb: "Every heart you've given." },
+  rated: { title: "Rated", blurb: "Films you've rated, against the crowd." },
+  watched: { title: "Watched", blurb: "Every film you've logged, rated or not." },
+  watchlist: { title: "Watchlist", blurb: "Films on your watchlist." },
+  liked: { title: "Liked", blurb: "Films you've liked." },
   favorites: { title: "Favourites", blurb: "The four on your profile." },
-  all: { title: "The whole archive", blurb: "Rated, watched, wanted and liked." },
+  all: { title: "Everything", blurb: "Rated, watched, watchlist and liked." },
 };
 
 export function LibraryPage() {
@@ -24,8 +24,7 @@ export function LibraryPage() {
     <div className="px-5 pb-24 pt-10 md:px-10 lg:px-12">
       <header className="flex flex-wrap items-end justify-between gap-6">
         <div>
-          <p className="eyebrow">Library</p>
-          <h1 className="display mt-3 text-5xl leading-none text-fog-50 md:text-6xl">{h.title}</h1>
+          <h1 className="display text-6xl leading-none text-fog-50">Library</h1>
           <p className="mt-3 text-[14px] text-fog-400">{h.blurb}</p>
         </div>
         <nav className="flex gap-1 rounded-full border border-white/[0.06] bg-white/[0.02] p-1">

@@ -5,7 +5,7 @@ export type Scope = "rated" | "watched" | "watchlist" | "liked" | "favorites" | 
 export type Popularity = "niche" | "emerging" | "mainstream" | "hit" | "blockbuster";
 export type SortKey =
   | "title" | "year" | "rating" | "avg_rating" | "diff" | "rating_count"
-  | "runtime" | "added" | "rated_at" | "watched_at" | "fit";
+  | "runtime" | "added" | "rated_at" | "watched_at" | "fit" | "genre" | "lead";
 export type Kind = "film" | "series";
 
 export interface FitReason {

@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import clsx from "clsx";
-import { Heart } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Heart } from "lucide-react";
 import type { Film, Scope, SortKey } from "../lib/api";
 import { compact, rating as fmtRating, runtime } from "../lib/format";
 import { DiffBadge, FitBadge, Poster, Stars } from "./ui";
@@ -83,94 +84,123 @@ function SeriesTag({ className }: { className?: string }) {
 }
 
 // ── Table ─────────────────────────────────────────────────────────────────────
+// Only the rows near the viewport are rendered (window virtualizer), at a fixed height and with
+// fixed column widths, so hovering or scrolling never relays out or repaints the whole list.
+
+const ROW_H = 64;
 
 interface Column {
   key: string;
   label: string;
-  sort?: SortKey;
-  className?: string;
+  sort: SortKey;
+  width: number;
+  align?: "right";
   hideFor?: Scope[];
   render: (f: Film) => ReactNode;
 }
 
 const COLUMNS: Column[] = [
   {
-    key: "title", label: "Film", sort: "title", className: "min-w-[240px] max-w-[340px]",
+    key: "title", label: "Film", sort: "title", width: 300,
     render: (f) => (
       <div className="flex items-center gap-3">
-        <Poster film={f} className="w-9 shrink-0 rounded-md" sizes="40px" />
+        <Poster film={f} className="w-9 shrink-0 rounded-md" sizes="36px" compact />
         <div className="min-w-0">
           <p className="truncate font-medium text-fog-100">
             {f.title}
             {f.tmdb_type === "tv" && <SeriesTag className="ml-2 align-middle" />}
           </p>
           <p className="truncate text-xs text-fog-500">
-            <span className="num">{f.year}</span>
-            {f.directors.length > 0 && <> · {f.directors.slice(0, 2).join(", ")}{f.directors.length > 2 && ` +${f.directors.length - 2}`}</>}
+            {f.directors.slice(0, 2).join(", ")}
+            {f.directors.length > 2 && ` +${f.directors.length - 2}`}
           </p>
         </div>
       </div>
     ),
   },
-  { key: "rating", label: "You", sort: "rating", hideFor: ["watchlist"], render: (f) => <Stars value={f.rating} size={11} className="text-gold-400" /> },
+  { key: "year", label: "Year", sort: "year", width: 64, align: "right", render: (f) => <span className="num text-fog-400">{f.year ?? "—"}</span> },
+  { key: "rating", label: "You", sort: "rating", width: 104, hideFor: ["watchlist"], render: (f) => <Stars value={f.rating} size={11} className="text-gold-400" /> },
   {
-    key: "fit", label: "Fit", sort: "fit", hideFor: ["rated", "liked", "favorites"],
+    key: "fit", label: "Fit", sort: "fit", width: 128, hideFor: ["rated", "liked", "favorites"],
     render: (f) => (f.fit ? <FitBadge fit={f.fit} className="text-[13px]" /> : <span className="text-fog-600">—</span>),
   },
-  { key: "avg", label: "Crowd", sort: "avg_rating", className: "text-right", render: (f) => <span className="num text-fog-200">{fmtRating(f.avg_rating)}</span> },
-  { key: "diff", label: "Δ", sort: "diff", className: "text-right", hideFor: ["watchlist"], render: (f) => <DiffBadge diff={f.diff} className="text-[13px]" /> },
-  { key: "count", label: "Ratings", sort: "rating_count", className: "text-right", render: (f) => <span className="num text-fog-400">{compact(f.rating_count)}</span> },
-  { key: "runtime", label: "Runtime", sort: "runtime", className: "text-right", render: (f) => <span className="num text-fog-400">{runtime(f.runtime_min) ?? "—"}</span> },
-  {
-    key: "genres", label: "Genres", className: "max-w-[220px]",
-    render: (f) => <span className="line-clamp-1 text-fog-400">{f.genres.join(", ")}</span>,
-  },
-  {
-    key: "cast", label: "Starring", className: "max-w-[240px]",
-    render: (f) => <span className="line-clamp-1 text-fog-500">{f.cast.slice(0, 3).join(", ")}</span>,
-  },
+  { key: "avg", label: "Crowd", sort: "avg_rating", width: 72, align: "right", render: (f) => <span className="num text-fog-200">{fmtRating(f.avg_rating)}</span> },
+  { key: "diff", label: "Δ", sort: "diff", width: 64, align: "right", hideFor: ["watchlist"], render: (f) => <DiffBadge diff={f.diff} className="text-[13px]" /> },
+  { key: "count", label: "Ratings", sort: "rating_count", width: 80, align: "right", render: (f) => <span className="num text-fog-400">{compact(f.rating_count)}</span> },
+  { key: "runtime", label: "Runtime", sort: "runtime", width: 84, align: "right", render: (f) => <span className="num text-fog-400">{runtime(f.runtime_min) ?? "—"}</span> },
+  { key: "genres", label: "Genres", sort: "genre", width: 190, render: (f) => <span className="block truncate text-fog-400">{[...f.genres].sort().join(", ")}</span> },
+  { key: "cast", label: "Starring", sort: "lead", width: 210, render: (f) => <span className="block truncate text-fog-500">{f.cast.slice(0, 3).join(", ")}</span> },
 ];
 
 export function FilmTable({
   films, scope, onOpen, sort, order, onSort,
 }: ViewProps & { sort: SortKey; order: "asc" | "desc"; onSort: (s: SortKey) => void }) {
   const cols = COLUMNS.filter((c) => !c.hideFor?.includes(scope));
+  const bodyRef = useRef<HTMLTableSectionElement>(null);
+  const [margin, setMargin] = useState(0);
+  useLayoutEffect(() => {
+    // Distance from the top of the page to the first row; changes when the filter bar wraps.
+    const m = Math.round((bodyRef.current?.getBoundingClientRect().top ?? 0) + window.scrollY);
+    if (Math.abs(m - margin) > 1) setMargin(m);
+  });
+  const v = useWindowVirtualizer({ count: films.length, estimateSize: () => ROW_H, overscan: 10, scrollMargin: margin });
+  const rows = v.getVirtualItems();
+  const padTop = rows.length ? rows[0].start - margin : 0;
+  const padBottom = rows.length ? v.getTotalSize() - (rows[rows.length - 1].end - margin) : 0;
+
   return (
     <div className="surface overflow-x-auto">
-      <table className="w-full border-collapse text-[13px]">
+      <table className="w-full table-fixed border-collapse text-[13px]" style={{ minWidth: cols.reduce((n, c) => n + c.width, 0) }}>
+        <colgroup>
+          {cols.map((c) => <col key={c.key} style={{ width: c.width }} />)}
+        </colgroup>
         <thead>
           <tr className="border-b border-white/[0.06]">
-            {cols.map((c) => (
-              <th key={c.key} className={clsx("px-4 py-3 text-left font-normal", c.className)}>
-                {c.sort ? (
+            {cols.map((c) => {
+              const active = sort === c.sort;
+              return (
+                <th key={c.key} className={clsx("px-3 py-2 font-normal first:pl-4", c.align === "right" ? "text-right" : "text-left")} aria-sort={active ? (order === "asc" ? "ascending" : "descending") : undefined}>
                   <button
-                    onClick={() => onSort(c.sort!)}
-                    className={clsx("eyebrow inline-flex items-center gap-1 hover:text-fog-200", sort === c.sort && "text-gold-300")}
+                    onClick={() => onSort(c.sort)}
+                    title={`Sort by ${c.label === "Δ" ? "you vs crowd" : c.label.toLowerCase()}`}
+                    className={clsx(
+                      "eyebrow group/h -mx-1.5 inline-flex items-center gap-1 rounded px-1.5 py-1 hover:bg-white/[0.04] hover:text-fog-100",
+                      c.align === "right" && "flex-row-reverse",
+                      active && "text-gold-300",
+                    )}
                   >
                     {c.label}
-                    {sort === c.sort && <span className="num">{order === "asc" ? "↑" : "↓"}</span>}
+                    {active ? (
+                      order === "asc" ? <ArrowUp size={11} /> : <ArrowDown size={11} />
+                    ) : (
+                      <ArrowUpDown size={11} className="opacity-0 group-hover/h:opacity-60" />
+                    )}
                   </button>
-                ) : (
-                  <span className="eyebrow">{c.label}</span>
-                )}
-              </th>
-            ))}
+                </th>
+              );
+            })}
           </tr>
         </thead>
-        <tbody>
-          {films.map((f) => (
-            <tr
-              key={f.film_id}
-              onClick={() => onOpen(f.id)}
-              className="cursor-pointer border-b border-white/[0.035] transition-colors last:border-0 hover:bg-white/[0.025] [content-visibility:auto] [contain-intrinsic-size:auto_68px]"
-            >
-              {cols.map((c) => (
-                <td key={c.key} className={clsx("px-4 py-2.5 align-middle", c.className)}>
-                  {c.render(f)}
-                </td>
-              ))}
-            </tr>
-          ))}
+        <tbody ref={bodyRef}>
+          {padTop > 0 && <tr aria-hidden style={{ height: padTop }} />}
+          {rows.map((r) => {
+            const f = films[r.index];
+            return (
+              <tr
+                key={f.film_id}
+                onClick={() => onOpen(f.id)}
+                style={{ height: ROW_H }}
+                className="cursor-pointer border-b border-white/[0.035] hover:bg-white/[0.03]"
+              >
+                {cols.map((c) => (
+                  <td key={c.key} className={clsx("overflow-hidden px-3 align-middle first:pl-4", c.align === "right" && "text-right")}>
+                    {c.render(f)}
+                  </td>
+                ))}
+              </tr>
+            );
+          })}
+          {padBottom > 0 && <tr aria-hidden style={{ height: padBottom }} />}
         </tbody>
       </table>
     </div>

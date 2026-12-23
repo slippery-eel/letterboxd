@@ -32,8 +32,7 @@ export function WatchlistPage() {
   return (
     <div className="px-5 pb-24 pt-10 md:px-10 lg:px-12">
       <header>
-        <p className="eyebrow">Watchlist</p>
-        <h1 className="display mt-3 text-5xl leading-none text-fog-50 md:text-7xl">What's on tonight?</h1>
+        <h1 className="display text-6xl leading-none text-fog-50">Watchlist</h1>
         {wl && (
           <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-fog-400">
             <span className="text-fog-100">{wl.count} titles</span> waiting
@@ -51,7 +50,7 @@ export function WatchlistPage() {
 
       <Picks onOpen={(id) => update({ film: id })} />
 
-      <h2 className="display mt-16 text-3xl text-fog-100">Everything on the list</h2>
+      <h2 className="display mt-16 text-3xl text-fog-100">All films</h2>
       <LibraryBrowser fixedScope="watchlist" />
     </div>
   );
@@ -96,7 +95,7 @@ function Picks({ onOpen }: { onOpen: (id: string) => void }) {
   return (
     <section className="mt-10">
       <div className="mb-4 flex items-baseline justify-between">
-        <h2 className="eyebrow">{seed === 0 ? "Best fits for you" : "A few more ideas"}</h2>
+        <h2 className="eyebrow">{seed === 0 ? "Top picks" : "More picks"}</h2>
         {pool.length > 3 && (
           <button onClick={() => setSeed(Date.now() % 2 ** 31)} className="chip h-7 text-xs">
             <Shuffle size={12} /> Shuffle

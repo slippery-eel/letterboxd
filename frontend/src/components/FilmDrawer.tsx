@@ -63,7 +63,7 @@ function DrawerBody({ id, onPick }: { id: string; onPick: (p: Pick) => void }) {
           <div className="absolute inset-0 bg-gradient-to-t from-ink-900 via-ink-900/30 to-transparent" />
         </div>
         <div className="relative -mt-28 flex items-end gap-5 px-7">
-          <Poster film={f} className="w-32 shrink-0 rounded-xl shadow-poster ring-1 ring-white/10" sizes="140px" />
+          <Poster film={f} className="w-32 shrink-0 rounded-xl shadow-poster ring-1 ring-white/10" sizes="128px" />
           <div className="min-w-0 pb-1">
             <Dialog.Title className="display text-[40px] leading-[0.95] text-fog-50">{f.title}</Dialog.Title>
             <p className="num mt-2 text-[13px] text-fog-400">{meta.join(" · ")}</p>
@@ -118,7 +118,7 @@ function DrawerBody({ id, onPick }: { id: string; onPick: (p: Pick) => void }) {
         </div>
 
         {f.rating == null && f.fit && (
-          <Section title="Why it might land">
+          <Section title="Why it fits">
             {f.fit.reasons.length ? (
               <ul className="space-y-2 text-[13px]">
                 {f.fit.reasons.map((r) => (

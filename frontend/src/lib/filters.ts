@@ -39,6 +39,8 @@ export const SORTS: { value: SortKey; label: string; scopes?: Scope[]; defaultOr
   { value: "runtime", label: "Runtime", defaultOrder: "asc" },
   { value: "year", label: "Release year", defaultOrder: "desc" },
   { value: "title", label: "Title", defaultOrder: "asc" },
+  { value: "genre", label: "Genre", defaultOrder: "asc" },
+  { value: "lead", label: "Lead actor", defaultOrder: "asc" },
   { value: "rated_at", label: "Date rated", defaultOrder: "desc", scopes: ["rated"] },
   { value: "added", label: "Date added", defaultOrder: "desc", scopes: ["watchlist"] },
 ];

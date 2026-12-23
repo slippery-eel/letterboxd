@@ -39,7 +39,24 @@ export function DiffBadge({ diff, className }: { diff: number | null; className?
 }
 
 /** Poster with graceful fallback: a typographic card while there's no image (or it fails). */
-export function Poster({ film, className, sizes }: { film: Pick<Film, "title" | "year" | "poster_url">; className?: string; sizes?: string }) {
+/** Widths Letterboxd's image CDN serves for a poster (2:3), as `-0-W-0-H-crop` in the URL. */
+const POSTER_WIDTHS = [70, 150, 230, 460, 1000];
+const SIZE_IN_URL = /-0-\d+-0-\d+-crop/;
+
+/** srcset over the CDN's sizes, so a 36px thumbnail fetches a 70px image, not the 600px default
+ *  (hundreds of full-size posters in a table made every repaint slow). */
+export function posterSrcSet(url: string): string | undefined {
+  if (!SIZE_IN_URL.test(url)) return undefined;
+  return POSTER_WIDTHS.map((w) => `${url.replace(SIZE_IN_URL, `-0-${w}-0-${Math.round(w * 1.5)}-crop`)} ${w}w`).join(", ");
+}
+
+/** Poster image; without one, a card tinted by the title. `compact` drops the text, for thumbnails. */
+export function Poster({ film, className, sizes, compact }: {
+  film: Pick<Film, "title" | "year" | "poster_url">;
+  className?: string;
+  sizes: string;
+  compact?: boolean;
+}) {
   const [failed, setFailed] = useState(false);
   const src = film.poster_url && !failed ? film.poster_url : null;
   return (
@@ -47,6 +64,7 @@ export function Poster({ film, className, sizes }: { film: Pick<Film, "title" | 
       {src ? (
         <img
           src={src}
+          srcSet={posterSrcSet(src)}
           alt=""
           sizes={sizes}
           loading="lazy"
@@ -63,8 +81,12 @@ export function Poster({ film, className, sizes }: { film: Pick<Film, "title" | 
           }}
         >
           <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-gold-400/30 to-transparent" />
-          <p className="display line-clamp-4 text-lg leading-tight text-fog-300">{film.title}</p>
-          {film.year && <p className="num mt-1 text-[11px] text-fog-600">{film.year}</p>}
+          {!compact && (
+            <>
+              <p className="display line-clamp-4 text-lg leading-tight text-fog-300">{film.title}</p>
+              {film.year && <p className="num mt-1 text-[11px] text-fog-600">{film.year}</p>}
+            </>
+          )}
         </div>
       )}
     </div>

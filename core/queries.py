@@ -46,6 +46,10 @@ SORTS = {
     "rated_at":     "u.rated_at",
     "watched_at":   "u.watched_at",
     "fit":          None,   # predicted rating; sorted in Python (see list_films)
+    # Table columns: genres sort by the alphabetically first one, cast by the top-billed actor.
+    "genre":        "(SELECT MIN(g.genre) FROM film_genres g WHERE g.film_id = f.film_id)",
+    "lead":         ("(SELECT p.name FROM film_people p WHERE p.film_id = f.film_id AND p.role = 'actor'"
+                     " ORDER BY p.billing IS NULL, p.billing LIMIT 1)"),
 }
 
 KINDS = {"film": "COALESCE(f.tmdb_type, 'movie') != 'tv'", "series": "f.tmdb_type = 'tv'"}

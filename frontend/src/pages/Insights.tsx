@@ -10,8 +10,8 @@ import { Segmented } from "../components/Segmented";
 import { Spinner } from "../components/ui";
 
 const TABS: { value: AiKind; label: string; blurb: string; wait: number }[] = [
-  { value: "taste", label: "Taste profile", blurb: "A warm read of what you love and why, written from your ratings.", wait: 10 },
-  { value: "roast", label: "Roast", blurb: "The same data, in the hands of your most insufferable film-snob friend.", wait: 10 },
+  { value: "taste", label: "Taste profile", blurb: "A summary of your taste, written from your ratings.", wait: 10 },
+  { value: "roast", label: "Roast", blurb: "A comedic roast of your taste, from the same data.", wait: 10 },
   { value: "watch_later", label: "Watch later", blurb: "Twelve films you haven't seen, chosen from abstract taste signals rather than your watched list.", wait: 35 },
 ];
 
@@ -24,8 +24,7 @@ export function InsightsPage() {
 
   return (
     <div className="mx-auto max-w-[980px] px-6 pt-16 pb-24 lg:px-12">
-      <p className="eyebrow">Insights</p>
-      <h1 className="display mt-4 text-6xl leading-[0.95] text-fog-50 md:text-7xl">Taste, roasted and recommended</h1>
+      <h1 className="display text-6xl leading-none text-fog-50">Insights</h1>
       <p className="mt-5 max-w-xl text-[14px] leading-relaxed text-fog-500">
         Written by {s?.model ?? "GPT-4o-mini"} from your ratings. When you generate, a summary of your ratings
         (top and bottom films, directors, genres) is sent to OpenAI; nothing else leaves this computer.
