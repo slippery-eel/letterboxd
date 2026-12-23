@@ -26,11 +26,11 @@ from pathlib import Path
 
 DB_PATH = Path(__file__).resolve().parent.parent / "letterboxd.db"
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 # Bump when the scraper starts extracting new fields; films scraped by an older parser are
 # then re-queued so they pick up the new fields.
-PARSER_VERSION = 1
+PARSER_VERSION = 2   # 2: TMDB id/type from the TMDB link (series were stored as movies)
 
 # Community averages drift slowly; re-check them after this long.
 STALE_AFTER_DAYS = 30
@@ -187,6 +187,10 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.executescript(_SCHEMA)
         if version == 0:
             _copy_legacy(conn)
+        if version == 1:
+            # Parser v2 only changed TMDB id/type, which v1 got right whenever it found an id.
+            # Re-queue just the films v1 left without one (mostly series), not the whole library.
+            conn.execute("UPDATE films SET parser_version = 2 WHERE parser_version = 1 AND tmdb_id IS NOT NULL")
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
 

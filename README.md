@@ -195,6 +195,11 @@ So far it has:
   - **Sync Letterboxd:** opens the export page and imports the ZIP when it lands in Downloads.
   - **Upload:** you can also drop the ZIP anywhere on the page.
   - **Fetch:** scrapes missing details, with live progress and a cancel button.
+- **Watchlist** (phase 4): "What's on tonight?"
+  - **Length and type:** pick a length (Under 1 hr, ≈ 90 min … Epic) and films, series or both.
+  - **Top 3 picks:** your three best fits for that choice, with a Shuffle button for more ideas, then the whole list below, sorted by fit.
+  - **Fit score:** a predicted rating for any film you haven't rated. It starts from the community average, adjusts for how you usually rate, then for how you've rated films with the same director, genres, lead actors, countries and decade. Each prediction lists its main reasons, e.g. "▲ 0.48 David Lynch · director · 10 films".
+  - **Accuracy:** checked by leaving each of your 607 rated films out in turn and predicting it. The fit score was off by 0.44 stars on average, against 0.49 for the community average alone. Re-check any time with `python -m core.fit`.
 - **Overview and Insights:** placeholders until phases 5 and 6.
 
 For live-reload development, run `python run.py --no-browser` and `npm run dev` (in `frontend/`) together, then open http://localhost:5173.

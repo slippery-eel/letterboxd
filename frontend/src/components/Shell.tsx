@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useLocation, useSearchParams } from "react-router";
+import { NavLink, Outlet, useLocation } from "react-router";
 import { BarChart3, Bookmark, Library, Sparkles } from "lucide-react";
 import clsx from "clsx";
 import { SyncPanel } from "./SyncPanel";
@@ -6,19 +6,13 @@ import { SyncPanel } from "./SyncPanel";
 const NAV = [
   { to: "/", label: "Overview", icon: BarChart3, end: true },
   { to: "/library", label: "Library", icon: Library },
-  { to: "/library?scope=watchlist", label: "Watchlist", icon: Bookmark },
+  { to: "/watchlist", label: "Watchlist", icon: Bookmark },
   { to: "/insights", label: "Insights", icon: Sparkles },
 ];
 
 export function Shell() {
   const loc = useLocation();
-  const [sp] = useSearchParams();
-  const isActive = (to: string, end?: boolean) => {
-    const [path, query] = to.split("?");
-    if (end ? loc.pathname !== path : !loc.pathname.startsWith(path)) return false;
-    if (path === "/library") return query ? sp.get("scope") === "watchlist" : sp.get("scope") !== "watchlist";
-    return true;
-  };
+  const isActive = (to: string, end?: boolean) => (end ? loc.pathname === to : loc.pathname.startsWith(to));
 
   return (
     <div className="relative min-h-screen">

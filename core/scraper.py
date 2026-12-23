@@ -127,7 +127,11 @@ def parse_film_page(html: str, url: str) -> FilmPage:
         m = re.search(r"(\d+)(?:&nbsp;|\s|\u00a0)mins", html)
         runtime = int(m.group(1)) if m else None
 
+    # TMDB link is the reliable source: for series Letterboxd sets data-tmdb-type="movie" with an
+    # empty data-tmdb-id, but links to themoviedb.org/tv/<id>.
+    tmdb_link = re.search(r"themoviedb\.org/(movie|tv)/(\d+)", html)
     tmdb = soup.find(attrs={"data-tmdb-id": True})
+    tmdb_attr_id = tmdb["data-tmdb-id"] if tmdb and tmdb["data-tmdb-id"].isdigit() else None
     imdb = re.search(r"imdb\.com/title/(tt\d+)", html)
     og_image = soup.find("meta", property="og:image")
     image = ld.get("image")
@@ -153,8 +157,8 @@ def parse_film_page(html: str, url: str) -> FilmPage:
         release_date=release_date,
         poster_url=image if isinstance(image, str) else None,
         backdrop_url=og_image.get("content") if og_image else None,
-        tmdb_id=int(tmdb["data-tmdb-id"]) if tmdb and tmdb["data-tmdb-id"].isdigit() else None,
-        tmdb_type=tmdb.get("data-tmdb-type") if tmdb else None,
+        tmdb_id=int(tmdb_link.group(2)) if tmdb_link else (int(tmdb_attr_id) if tmdb_attr_id else None),
+        tmdb_type=tmdb_link.group(1) if tmdb_link else (tmdb.get("data-tmdb-type") if tmdb else None),
         imdb_id=imdb.group(1) if imdb else None,
     )
     if not page.title:

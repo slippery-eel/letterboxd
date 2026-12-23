@@ -3,7 +3,7 @@
 
 import { useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router";
-import type { Popularity, Scope, SortKey } from "./api";
+import type { Kind, Popularity, Scope, SortKey } from "./api";
 
 export const SCOPES: { value: Scope; label: string }[] = [
   { value: "rated", label: "Rated" },
@@ -31,6 +31,7 @@ export const POPULARITY_LABELS: Record<Popularity, string> = {
 };
 
 export const SORTS: { value: SortKey; label: string; scopes?: Scope[]; defaultOrder: "asc" | "desc" }[] = [
+  { value: "fit", label: "Best fit for you", defaultOrder: "desc", scopes: ["watchlist", "all"] },
   { value: "rating", label: "Your rating", defaultOrder: "desc" },
   { value: "avg_rating", label: "Community rating", defaultOrder: "desc" },
   { value: "diff", label: "You vs crowd", defaultOrder: "desc" },
@@ -45,7 +46,7 @@ export const SORTS: { value: SortKey; label: string; scopes?: Scope[]; defaultOr
 const DEFAULT_SORT: Record<Scope, SortKey> = {
   rated: "rating",
   watched: "avg_rating",
-  watchlist: "avg_rating",
+  watchlist: "fit",
   liked: "rating",
   favorites: "rating",
   all: "title",
@@ -64,17 +65,19 @@ export interface LibraryState {
   decade: string[];
   popularity: string[];
   runtime: RuntimeKey | null;
+  kind: Kind | null;
   sort: SortKey;
   order: "asc" | "desc";
   view: "grid" | "table";
   film: string | null;
 }
 
-export function useLibraryState() {
+/** URL-held library state. `fixedScope` pins the scope (the Watchlist page). */
+export function useLibraryState(fixedScope?: Scope) {
   const [sp, setSp] = useSearchParams();
 
   const state: LibraryState = useMemo(() => {
-    const scope = (SCOPES.some((s) => s.value === sp.get("scope")) ? sp.get("scope") : "rated") as Scope;
+    const scope = fixedScope ?? ((SCOPES.some((s) => s.value === sp.get("scope")) ? sp.get("scope") : "rated") as Scope);
     const sort = (sp.get("sort") as SortKey) || DEFAULT_SORT[scope];
     const runtime = sp.get("runtime");
     return {
@@ -87,12 +90,13 @@ export function useLibraryState() {
       decade: sp.getAll("decade"),
       popularity: sp.getAll("popularity"),
       runtime: runtime && runtime in RUNTIMES ? (runtime as RuntimeKey) : null,
+      kind: sp.get("kind") === "film" || sp.get("kind") === "series" ? (sp.get("kind") as Kind) : null,
       sort,
       order: (sp.get("order") as "asc" | "desc") || (SORTS.find((s) => s.value === sort)?.defaultOrder ?? "desc"),
       view: sp.get("view") === "table" ? "table" : "grid",
       film: sp.get("film"),
     };
-  }, [sp]);
+  }, [sp, fixedScope]);
 
   const update = useCallback(
     (patch: Partial<Record<keyof LibraryState, string | string[] | null>>, opts: { replace?: boolean } = {}) => {
@@ -119,7 +123,7 @@ export function useLibraryState() {
   );
 
   const clearFilters = useCallback(
-    () => update({ q: null, genre: null, director: null, actor: null, country: null, decade: null, popularity: null, runtime: null }),
+    () => update({ q: null, genre: null, director: null, actor: null, country: null, decade: null, popularity: null, runtime: null, kind: null }),
     [update],
   );
 
@@ -140,6 +144,7 @@ export function toApiParams(s: LibraryState): Record<string, unknown> {
     popularity: s.popularity,
     runtime_min: rt?.min,
     runtime_max: rt?.max,
+    kind: s.kind ?? undefined,
     sort: s.sort,
     order: s.order,
     cast_limit: 4,
@@ -147,5 +152,5 @@ export function toApiParams(s: LibraryState): Record<string, unknown> {
 }
 
 export function activeFilterCount(s: LibraryState): number {
-  return MULTI_KEYS.reduce((n, k) => n + s[k].length, 0) + (s.runtime ? 1 : 0) + (s.q ? 1 : 0);
+  return MULTI_KEYS.reduce((n, k) => n + s[k].length, 0) + (s.runtime ? 1 : 0) + (s.kind ? 1 : 0) + (s.q ? 1 : 0);
 }

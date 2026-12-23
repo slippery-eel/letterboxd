@@ -33,6 +33,11 @@ def _print_progress(job: Job, stop: threading.Event) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Film titles are often non-Latin; on Windows, redirected output defaults to cp1252 and would
+    # crash on them (e.g. "Shin Godzilla" credits). Never let printing kill a command.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     p = argparse.ArgumentParser(prog="python -m core.cli")
     p.add_argument("--db", type=Path, default=db.DB_PATH)
     sub = p.add_subparsers(dest="cmd", required=True)

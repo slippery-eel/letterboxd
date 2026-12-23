@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bookmark, ExternalLink, Heart, RefreshCw, Star, X } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { compact, date, rating as fmtRating, runtime } from "../lib/format";
-import { DiffBadge, Poster, Spinner, Stars } from "./ui";
+import { DiffBadge, FitReasonLine, Poster, Spinner, Stars } from "./ui";
 
 type Pick = Partial<Record<"genre" | "director" | "actor" | "country", string[]>>;
 
@@ -93,6 +93,11 @@ function DrawerBody({ id, onPick }: { id: string; onPick: (p: Pick) => void }) {
                 <span className="display num text-3xl text-gold-300">{f.rating.toFixed(1)}</span>
                 <Stars value={f.rating} size={10} className="text-gold-400" />
               </div>
+            ) : f.fit ? (
+              <div className="flex flex-col gap-1.5" title="Predicted from your ratings of similar films">
+                <span className="display num text-3xl text-gold-300/80">~{f.fit.rating.toFixed(1)}</span>
+                <span className="text-[11px] text-fog-500">predicted</span>
+              </div>
             ) : (
               <span className="text-sm text-fog-500">{f.in_watchlist ? "On your watchlist" : "Not rated"}</span>
             )}
@@ -102,9 +107,34 @@ function DrawerBody({ id, onPick }: { id: string; onPick: (p: Pick) => void }) {
             <span className="num mt-1 block text-[11px] text-fog-500">{compact(f.rating_count)} ratings</span>
           </Stat>
           <Stat label="You vs crowd">
-            {f.diff != null ? <DiffBadge diff={f.diff} className="display !text-3xl" /> : <span className="text-sm text-fog-600">—</span>}
+            {f.diff != null ? (
+              <DiffBadge diff={f.diff} className="display !text-3xl" />
+            ) : f.fit ? (
+              <DiffBadge diff={f.fit.vs_crowd} className="display !text-3xl opacity-80" />
+            ) : (
+              <span className="text-sm text-fog-600">—</span>
+            )}
           </Stat>
         </div>
+
+        {f.rating == null && f.fit && (
+          <Section title="Why it might land">
+            {f.fit.reasons.length ? (
+              <ul className="space-y-2 text-[13px]">
+                {f.fit.reasons.map((r) => (
+                  <li key={r.kind + r.label} className="flex">
+                    <FitReasonLine r={r} />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-[13px] text-fog-500">Nothing in your history says much either way, so this is the crowd average adjusted for how you rate overall.</p>
+            )}
+            <p className="mt-3 text-[11px] leading-relaxed text-fog-600">
+              ▲/▼ = how far above or below the crowd you've rated films with this, on average.
+            </p>
+          </Section>
+        )}
 
         {(f.liked || f.in_watchlist || f.favorite) && (
           <div className="flex flex-wrap gap-2 text-xs">

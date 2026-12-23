@@ -104,6 +104,7 @@ def create_app(db_path: Path | str | None = None, open_browser=webbrowser.open) 
         decade: list[int] = Query([]),
         popularity: list[str] = Query([]),
         status: list[str] = Query([]),
+        kind: list[str] = Query([]),
         runtime_min: int | None = None,
         runtime_max: int | None = None,
         rating_min: float | None = None,
@@ -120,7 +121,7 @@ def create_app(db_path: Path | str | None = None, open_browser=webbrowser.open) 
     ):
         flt = queries.FilmFilters(
             scope=scope, q=q, genres=genre, directors=director, actors=actor, countries=country,
-            languages=language, decades=decade, popularity=popularity, status=status,
+            languages=language, decades=decade, popularity=popularity, status=status, kinds=kind,
             runtime_min=runtime_min, runtime_max=runtime_max, rating_min=rating_min,
             rating_max=rating_max, avg_min=avg_min, avg_max=avg_max, year_min=year_min, year_max=year_max)
         return bad_request(queries.list_films, conn, flt, sort=sort, order=order,

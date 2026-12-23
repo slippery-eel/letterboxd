@@ -66,7 +66,7 @@ def test_stats_and_overview(setup):
     assert s["last_import"]["summary"]["username"] == "someone"
     o = client.get("/api/overview").json()
     assert o["rated"] == {"count": 1, "my_avg": 4.5, "community_avg": 3.5, "avg_diff": 1.0}
-    assert o["watchlist"] == {"count": 2, "hours": 3, "runtime_known": 2, "under_60_min": 1}
+    assert o["watchlist"] == {"count": 2, "hours": 3, "runtime_known": 2, "under_60_min": 1, "series": 0}
     dist = {d["rating"]: d for d in o["rating_distribution"]}
     assert dist[4.5]["mine"] == 1 and dist[3.5]["crowd"] == 1
 
@@ -279,3 +279,27 @@ def test_real_server_handles_concurrent_requests(setup):
     finally:
         server.should_exit = True
         thread.join(timeout=10)
+
+
+def test_fit_scores_on_watchlist(setup):
+    """Alpha (rated 4.5, crowd 3.5, Drama, Dir One, Lead/Support) teaches the model you like Drama,
+    Dir One and Lead, so Long (Drama, Lead) should be predicted above its crowd average."""
+    client, _, _ = setup
+    items = client.get("/api/films", params={"scope": "watchlist", "sort": "fit", "order": "desc"}).json()["items"]
+    long_ = next(f for f in items if f["title"] == "Long")
+    assert long_["fit"]["rating"] > long_["avg_rating"] and long_["fit"]["vs_crowd"] > 0
+    rated = client.get("/api/films").json()["items"][0]
+    assert rated["fit"] is None                                   # only unrated films get a prediction
+    assert client.get("/api/films/L").json()["fit"]["rating"] == long_["fit"]["rating"]
+
+
+def test_kind_filter(setup, tmp_path):
+    client, _, _ = setup
+    conn = db.connect(client.app.state.db_path)
+    conn.execute("UPDATE films SET tmdb_type = 'tv' WHERE film_id = 'https://boxd.it/S'")
+    conn.commit(); conn.close()
+    q = lambda **p: [f["title"] for f in client.get("/api/films", params={"scope": "watchlist", "sort": "title", **p}).json()["items"]]  # noqa: E731
+    assert q(kind=["series"]) == ["Short"]
+    assert q(kind=["film"]) == ["Long"]
+    assert client.get("/api/films?kind=opera").status_code == 400
+    assert {k["value"]: k["count"] for k in client.get("/api/filters?scope=watchlist").json()["kinds"]} == {"film": 1, "series": 1}

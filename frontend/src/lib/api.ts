@@ -5,7 +5,21 @@ export type Scope = "rated" | "watched" | "watchlist" | "liked" | "favorites" | 
 export type Popularity = "niche" | "emerging" | "mainstream" | "hit" | "blockbuster";
 export type SortKey =
   | "title" | "year" | "rating" | "avg_rating" | "diff" | "rating_count"
-  | "runtime" | "added" | "rated_at" | "watched_at";
+  | "runtime" | "added" | "rated_at" | "watched_at" | "fit";
+export type Kind = "film" | "series";
+
+export interface FitReason {
+  kind: "director" | "genre" | "actor" | "country" | "decade";
+  label: string;
+  effect: number;   // your average rating vs the crowd on films with this, after shrinkage
+  films: number;
+}
+
+export interface Fit {
+  rating: number;     // predicted rating for you
+  vs_crowd: number;
+  reasons: FitReason[];
+}
 
 export interface Film {
   id: string;
@@ -38,6 +52,7 @@ export interface Film {
   liked: boolean | null;
   favorite: boolean | null;
   diff: number | null;
+  fit: Fit | null;
   genres: string[];
   directors: string[];
   cast: string[];
@@ -69,6 +84,7 @@ export interface FilterOptions {
   decades: Option[];
   languages: Option[];
   popularity: Popularity[];
+  kinds: { value: Kind; count: number }[];
   runtime: { min: number | null; max: number | null };
   year: { min: number | null; max: number | null };
 }
@@ -85,6 +101,16 @@ export interface Stats {
   with_runtime: number;
   last_sync: string | null;
   last_import: { source: string; exported_at: string | null; finished_at: string | null } | null;
+}
+
+export interface Overview {
+  rated: { count: number; my_avg: number | null; community_avg: number | null; avg_diff: number | null };
+  watched: { count: number; hours: number; runtime_known: number };
+  watchlist: { count: number; hours: number; runtime_known: number; under_60_min: number; series: number };
+  liked: number;
+  rating_distribution: { rating: number; mine: number; crowd: number }[];
+  decades: { label: number; film_count: number; my_avg: number | null; community_avg: number | null }[];
+  top_genres: { label: string; film_count: number; my_avg: number | null; community_avg: number | null; diff: number | null }[];
 }
 
 export interface JobSnapshot {
@@ -144,6 +170,7 @@ const post = <T>(path: string, body?: unknown) =>
 
 export const api = {
   stats: () => request<Stats>("/api/stats"),
+  overview: () => request<Overview>("/api/overview"),
   films: (params: Record<string, unknown>) => request<FilmPage>(`/api/films${qs(params)}`),
   film: (id: string) => request<FilmDetail>(`/api/films/${encodeURIComponent(id)}`),
   filters: (scope: Scope) => request<FilterOptions>(`/api/filters${qs({ scope })}`),

@@ -3,7 +3,7 @@ import clsx from "clsx";
 import { Heart } from "lucide-react";
 import type { Film, Scope, SortKey } from "../lib/api";
 import { compact, rating as fmtRating, runtime } from "../lib/format";
-import { DiffBadge, Poster, Stars } from "./ui";
+import { DiffBadge, FitBadge, Poster, Stars } from "./ui";
 
 interface ViewProps {
   films: Film[];
@@ -36,6 +36,12 @@ export function PosterGrid({ films, scope, onOpen }: ViewProps) {
                   Crowd <span className="text-fog-100">{fmtRating(f.avg_rating)}</span> · {compact(f.rating_count)}
                 </p>
               )}
+              {f.rating == null && f.fit?.reasons[0] && (
+                <p className="mt-1.5 truncate text-[11px] text-fog-300">
+                  <span className={f.fit.reasons[0].effect > 0 ? "text-gold-300" : "text-frost-300"}>{f.fit.reasons[0].effect > 0 ? "▲" : "▼"}</span>{" "}
+                  {f.fit.reasons[0].label}
+                </p>
+              )}
             </div>
             {f.tmdb_type === "tv" && <SeriesTag className="absolute left-2 top-2 bg-ink-950/70 backdrop-blur" />}
             {f.liked && (
@@ -45,7 +51,9 @@ export function PosterGrid({ films, scope, onOpen }: ViewProps) {
           <div className="mt-3 px-0.5">
             <p className="truncate text-[13px] font-medium text-fog-100">{f.title}</p>
             <div className="mt-1 flex items-center justify-between gap-2">
-              {scope === "watchlist" || f.rating == null ? (
+              {f.rating == null && f.fit ? (
+                <FitBadge fit={f.fit} className="text-[12px]" />
+              ) : f.rating == null ? (
                 <span className="num text-[12px] text-fog-500">
                   {f.year ?? ""}
                   {f.avg_rating != null && <> · <span className="text-fog-300">★ {fmtRating(f.avg_rating)}</span></>}
@@ -105,6 +113,10 @@ const COLUMNS: Column[] = [
     ),
   },
   { key: "rating", label: "You", sort: "rating", hideFor: ["watchlist"], render: (f) => <Stars value={f.rating} size={11} className="text-gold-400" /> },
+  {
+    key: "fit", label: "Fit", sort: "fit", hideFor: ["rated", "liked", "favorites"],
+    render: (f) => (f.fit ? <FitBadge fit={f.fit} className="text-[13px]" /> : <span className="text-fog-600">—</span>),
+  },
   { key: "avg", label: "Crowd", sort: "avg_rating", className: "text-right", render: (f) => <span className="num text-fog-200">{fmtRating(f.avg_rating)}</span> },
   { key: "diff", label: "Δ", sort: "diff", className: "text-right", hideFor: ["watchlist"], render: (f) => <DiffBadge diff={f.diff} className="text-[13px]" /> },
   { key: "count", label: "Ratings", sort: "rating_count", className: "text-right", render: (f) => <span className="num text-fog-400">{compact(f.rating_count)}</span> },

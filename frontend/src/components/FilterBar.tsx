@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDownUp, Clock, LayoutGrid, Rows3, Search, X } from "lucide-react";
+import { ArrowDownUp, Clock, LayoutGrid, Rows3, Search, Tv, X } from "lucide-react";
 import clsx from "clsx";
-import { api } from "../lib/api";
+import { api, type Kind } from "../lib/api";
 import {
   POPULARITY_LABELS, RUNTIMES, SORTS, activeFilterCount,
   type LibraryState, type MultiKey, type RuntimeKey, useLibraryState,
@@ -38,6 +38,7 @@ export function FilterBar({ state }: { state: LibraryState }) {
       })),
     ),
     ...(state.runtime ? [{ key: "runtime", label: RUNTIMES[state.runtime].label, clear: () => update({ runtime: null }) }] : []),
+    ...(state.kind ? [{ key: "kind", label: state.kind === "film" ? "Films only" : "Series only", clear: () => update({ kind: null }) }] : []),
   ];
 
   return (
@@ -78,6 +79,15 @@ export function FilterBar({ state }: { state: LibraryState }) {
           selected={state.popularity}
           onChange={set("popularity")}
         />
+        {(opts?.kinds ?? []).every((k) => k.count > 0) && (opts?.kinds?.length ?? 0) > 0 && (
+          <SingleSelect<Kind>
+            label={state.kind === "series" ? "Series" : state.kind === "film" ? "Films" : "Type"}
+            icon={<Tv size={13} className="opacity-70" />}
+            value={state.kind}
+            options={(opts?.kinds ?? []).map((k) => ({ value: k.value, label: `${k.value === "film" ? "Films" : "Series"} · ${k.count}` }))}
+            onChange={(v) => update({ kind: v })}
+          />
+        )}
         <SingleSelect<RuntimeKey>
           label={state.runtime ? RUNTIMES[state.runtime].label : "Runtime"}
           icon={<Clock size={13} className="opacity-70" />}

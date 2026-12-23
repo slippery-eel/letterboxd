@@ -8,8 +8,11 @@ without the web layer. Filtering semantics: several values for one filter match 
 from __future__ import annotations
 
 import sqlite3
+import threading
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
+
+from core.fit import FitModel
 
 BOXD = "https://boxd.it/"
 
@@ -42,7 +45,10 @@ SORTS = {
     "added":        "u.watchlist_added_at",
     "rated_at":     "u.rated_at",
     "watched_at":   "u.watched_at",
+    "fit":          None,   # predicted rating; sorted in Python (see list_films)
 }
+
+KINDS = {"film": "COALESCE(f.tmdb_type, 'movie') != 'tv'", "series": "f.tmdb_type = 'tv'"}
 
 SUMMARY_DIMENSIONS = {
     # name: (FROM/JOIN fragment yielding a `label` column, default min_films)
@@ -84,6 +90,7 @@ class FilmFilters:
     decades: list[int] = field(default_factory=list)
     popularity: list[str] = field(default_factory=list)
     status: list[str] = field(default_factory=list)        # ok | failed | pending
+    kinds: list[str] = field(default_factory=list)         # film | series
     runtime_min: int | None = None
     runtime_max: int | None = None
     rating_min: float | None = None
@@ -114,6 +121,11 @@ def _where(flt: FilmFilters) -> tuple[str, list]:
     any_of("(',' || f.languages || ',') LIKE '%,' || ? || ',%'", flt.languages)
     any_of("(f.year / 10) * 10 = ?", [int(d) for d in flt.decades])
     any_of("f.scrape_status = ?", flt.status)
+    if flt.kinds:
+        bad = set(flt.kinds) - set(KINDS)
+        if bad:
+            raise ValueError(f"Unknown kind {sorted(bad)!r}; expected film or series")
+        clauses.append("(" + " OR ".join(KINDS[k] for k in flt.kinds) + ")")
 
     if flt.popularity:
         parts = []
@@ -185,6 +197,38 @@ _FILM_COLUMNS = """
 """
 
 
+# ── Fit model cache ───────────────────────────────────────────────────────────
+
+_fit_lock = threading.Lock()
+_fit_cache: dict[str, tuple[tuple, FitModel]] = {}
+
+
+def fit_model(conn: sqlite3.Connection) -> FitModel:
+    """The fit model for this database, rebuilt only when ratings or scraped data change."""
+    db_file = conn.execute("PRAGMA database_list").fetchone()[2]
+    signature = tuple(conn.execute("""
+        SELECT (SELECT COUNT(*) FROM user_films WHERE rating IS NOT NULL),
+               (SELECT TOTAL(rating) FROM user_films),
+               (SELECT MAX(scraped_at) FROM films),
+               (SELECT MAX(id) FROM sync_runs)""").fetchone())
+    with _fit_lock:
+        cached = _fit_cache.get(db_file)
+        if cached and cached[0] == signature:
+            return cached[1]
+    model = FitModel(conn)
+    with _fit_lock:
+        _fit_cache[db_file] = (signature, model)
+    return model
+
+
+def _attach_fit(conn: sqlite3.Connection, items: list[dict]) -> None:
+    """Add `fit` (predicted rating, vs_crowd, reasons) to unrated films; None otherwise."""
+    preds = fit_model(conn).predict_films(conn, items) if any(i.get("rating") is None for i in items) else {}
+    for i in items:
+        p = preds.get(i["film_id"])
+        i["fit"] = asdict(p) if p else None
+
+
 def list_films(conn: sqlite3.Connection, flt: FilmFilters, sort: str = "title", order: str = "asc",
                limit: int | None = None, offset: int = 0, cast_limit: int | None = 5) -> dict:
     if sort not in SORTS:
@@ -193,13 +237,25 @@ def list_films(conn: sqlite3.Connection, flt: FilmFilters, sort: str = "title", 
     where, params = _where(flt)
     base = f"FROM films f JOIN user_films u ON u.film_id = f.film_id WHERE {where}"
     total = conn.execute(f"SELECT COUNT(*) {base}", params).fetchone()[0]
-    sql = (f"SELECT {_FILM_COLUMNS} {base} "
-           f"ORDER BY {SORTS[sort]} {direction} NULLS LAST, f.title COLLATE NOCASE")
+    by_fit = sort == "fit"
+    order_sql = "f.title COLLATE NOCASE" if by_fit else f"{SORTS[sort]} {direction} NULLS LAST, f.title COLLATE NOCASE"
+    sql = f"SELECT {_FILM_COLUMNS} {base} ORDER BY {order_sql}"
     page_params = list(params)
-    if limit is not None:
+    if limit is not None and not by_fit:
         sql += " LIMIT ? OFFSET ?"
         page_params += [limit, offset]
     items = [_film_dict(r) for r in conn.execute(sql, page_params)]
+
+    if by_fit:
+        # Predictions aren't in SQL: score every match, sort (no prediction = last), then page.
+        _attach_fit(conn, items)
+        scored = [i for i in items if i["fit"]]
+        scored.sort(key=lambda i: i["fit"]["rating"], reverse=direction == "DESC")
+        items = scored + [i for i in items if not i["fit"]]
+        if limit is not None:
+            items = items[offset:offset + limit]
+    else:
+        _attach_fit(conn, items)
     _attach_relations(conn, items, cast_limit)
     return {"total": total, "items": items}
 
@@ -212,6 +268,7 @@ def get_film(conn: sqlite3.Connection, film_id: str) -> dict | None:
         return None
     film = _film_dict(row)
     _attach_relations(conn, [film], cast_limit=None)
+    _attach_fit(conn, [film])
     film["diary"] = [dict(r) for r in conn.execute(
         "SELECT watched_date, logged_at, rating, rewatch, tags FROM diary WHERE film_id = ? "
         "ORDER BY watched_date DESC", (film_id,))]
@@ -290,6 +347,8 @@ def filter_options(conn: sqlite3.Connection, scope: str = "rated", people_limit:
         "decades": counted("", "(f.year / 10) * 10", "AND f.year IS NOT NULL"),
         "languages": [{"value": k, "count": v} for k, v in sorted(langs.items(), key=lambda kv: -kv[1])],
         "popularity": list(POPULARITY_TIERS),
+        "kinds": [{"value": k, "count": conn.execute(
+            f"SELECT COUNT(*) {base} WHERE {where} AND {KINDS[k]}", params).fetchone()[0]} for k in KINDS],
         "status": ["ok", "failed", "pending"],
         "runtime": {"min": rng[0], "max": rng[1]},
         "year": {"min": rng[2], "max": rng[3]},
@@ -305,7 +364,8 @@ def overview(conn: sqlite3.Connection) -> dict:
     watched = one("""SELECT COUNT(*), SUM(f.runtime_min), COUNT(f.runtime_min)
                      FROM user_films u JOIN films f USING (film_id) WHERE u.watched""")
     wl = one("""SELECT COUNT(*), SUM(f.runtime_min), COUNT(f.runtime_min),
-                       SUM(f.runtime_min IS NOT NULL AND f.runtime_min < 60)
+                       SUM(f.runtime_min IS NOT NULL AND f.runtime_min < 60),
+                       SUM(f.tmdb_type = 'tv')
                 FROM user_films u JOIN films f USING (film_id) WHERE u.in_watchlist""")
 
     buckets = [x / 2 for x in range(1, 11)]   # 0.5 … 5.0
@@ -318,7 +378,7 @@ def overview(conn: sqlite3.Connection) -> dict:
         "watched": {"count": watched[0], "hours": round((watched[1] or 0) / 60),
                     "runtime_known": watched[2]},
         "watchlist": {"count": wl[0], "hours": round((wl[1] or 0) / 60), "runtime_known": wl[2],
-                      "under_60_min": wl[3] or 0},
+                      "under_60_min": wl[3] or 0, "series": wl[4] or 0},
         "liked": one("SELECT COUNT(*) FROM user_films WHERE liked")[0],
         "rating_distribution": [{"rating": b, "mine": mine.get(b, 0), "crowd": crowd.get(b, 0)} for b in buckets],
         "decades": summary(conn, "decades", scope="watched"),

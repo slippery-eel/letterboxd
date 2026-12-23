@@ -18,24 +18,8 @@ const HEADINGS: Record<Scope, { title: string; blurb: string }> = {
 };
 
 export function LibraryPage() {
-  const { state, update, setScope } = useLibraryState();
-  const params = toApiParams(state);
-  const { data, isFetching, isLoading, error } = useQuery({
-    queryKey: ["films", params],
-    queryFn: () => api.films(params),
-    placeholderData: keepPreviousData,
-  });
+  const { state, setScope } = useLibraryState();
   const h = HEADINGS[state.scope];
-  const filtered = activeFilterCount(state) > 0;
-
-  const open = (id: string) => update({ film: id });
-  const onSort = (s: (typeof SORTS)[number]["value"]) =>
-    update(
-      s === state.sort
-        ? { order: state.order === "asc" ? "desc" : "asc" }
-        : { sort: s, order: SORTS.find((x) => x.value === s)!.defaultOrder },
-    );
-
   return (
     <div className="px-5 pb-24 pt-10 md:px-10 lg:px-12">
       <header className="flex flex-wrap items-end justify-between gap-6">
@@ -62,7 +46,32 @@ export function LibraryPage() {
           ))}
         </nav>
       </header>
+      <LibraryBrowser />
+    </div>
+  );
+}
 
+/** Sticky filters + results (grid/table) + film drawer. Used by Library and Watchlist pages. */
+export function LibraryBrowser({ fixedScope }: { fixedScope?: Scope }) {
+  const { state, update } = useLibraryState(fixedScope);
+  const params = toApiParams(state);
+  const { data, isFetching, isLoading, error } = useQuery({
+    queryKey: ["films", params],
+    queryFn: () => api.films(params),
+    placeholderData: keepPreviousData,
+  });
+  const filtered = activeFilterCount(state) > 0;
+
+  const open = (id: string) => update({ film: id });
+  const onSort = (s: (typeof SORTS)[number]["value"]) =>
+    update(
+      s === state.sort
+        ? { order: state.order === "asc" ? "desc" : "asc" }
+        : { sort: s, order: SORTS.find((x) => x.value === s)!.defaultOrder },
+    );
+
+  return (
+    <>
       <div className="sticky top-[57px] z-20 -mx-5 mt-8 border-b border-white/[0.05] bg-ink-950/75 px-5 py-3 backdrop-blur-xl md:-mx-10 md:px-10 lg:top-0 lg:-mx-12 lg:px-12">
         <FilterBar state={state} />
       </div>
@@ -100,7 +109,7 @@ export function LibraryPage() {
       ) : null}
 
       <FilmDrawer id={state.film} onClose={() => update({ film: null })} onPick={(patch) => update({ ...patch, film: null })} />
-    </div>
+    </>
   );
 }
 

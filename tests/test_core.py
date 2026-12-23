@@ -64,6 +64,30 @@ def test_runtime_falls_back_to_footer_text():
     assert p.runtime_min == 95
 
 
+def test_series_detected_from_tmdb_link():
+    # Letterboxd marks series as data-tmdb-type="movie" with an empty id; the TMDB link is right.
+    html = FILM_HTML.replace('data-tmdb-id="4242" data-tmdb-type="movie"', 'data-tmdb-id="" data-tmdb-type="movie"').replace(
+        "</body>", '<a href="https://www.themoviedb.org/tv/30991/">TMDB</a></body>')
+    p = parse_film_page(html, "u")
+    assert (p.tmdb_id, p.tmdb_type) == (30991, "tv")
+
+
+def test_schema_v1_to_v2_requeues_only_films_without_tmdb_id(tmp_path):
+    path = tmp_path / "v1.db"
+    conn = db.connect(path)
+    conn.executescript("""
+        INSERT INTO films (film_id, title, scrape_status, parser_version, tmdb_id, scraped_at)
+        VALUES ('https://boxd.it/M', 'Movie', 'ok', 1, 5, '2099-01-01'),
+               ('https://boxd.it/T', 'Series', 'ok', 1, NULL, '2099-01-01');
+        INSERT INTO user_films (film_id, watched) VALUES ('https://boxd.it/M', 1), ('https://boxd.it/T', 1);
+        PRAGMA user_version = 1;
+    """)
+    conn.commit(); conn.close()
+    conn = db.connect(path)
+    assert [r["film_id"] for r in db.films_to_scrape(conn)] == ["https://boxd.it/T"]
+    conn.close()
+
+
 def test_parse_rejects_page_without_json_ld():
     with pytest.raises(ParseError):
         parse_film_page("<html><body>Just a moment...</body></html>", "u")

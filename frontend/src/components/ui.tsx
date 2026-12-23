@@ -1,6 +1,6 @@
 import { useState } from "react";
 import clsx from "clsx";
-import type { Film } from "../lib/api";
+import type { Film, Fit, FitReason } from "../lib/api";
 import { diffTone, signed } from "../lib/format";
 
 /** Five stars with fractional fill (ratings are 0.5–5). */
@@ -85,5 +85,45 @@ export function Spinner({ className }: { className?: string }) {
       <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.2" strokeWidth="3" />
       <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
     </svg>
+  );
+}
+
+// ── Fit ───────────────────────────────────────────────────────────────────────
+
+const KIND_LABEL: Record<FitReason["kind"], string> = {
+  director: "director",
+  genre: "genre",
+  actor: "actor",
+  country: "country",
+  decade: "decade",
+};
+
+/** One reason as a sentence fragment: "David Lynch · you rate +0.45 vs crowd · 10 films". */
+export function FitReasonLine({ r, compact = false }: { r: FitReason; compact?: boolean }) {
+  const up = r.effect > 0;
+  return (
+    <span className="inline-flex min-w-0 items-baseline gap-1.5">
+      <span className={clsx("num shrink-0 text-[11px] font-semibold", up ? "text-gold-300" : "text-frost-300")}>
+        {up ? "▲" : "▼"} {Math.abs(r.effect).toFixed(2)}
+      </span>
+      <span className="truncate text-fog-200">{r.label}</span>
+      {!compact && (
+        <span className="shrink-0 text-[11px] text-fog-500">
+          {KIND_LABEL[r.kind]} · {r.films} films
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Predicted rating, e.g. "4.6 for you". */
+export function FitBadge({ fit, className }: { fit: Fit | null; className?: string }) {
+  if (!fit) return null;
+  return (
+    <span className={clsx("num inline-flex items-baseline gap-1 text-gold-300", className)} title="Predicted rating for you, from your taste history">
+      <span className="text-[10px]">★</span>
+      <span className="font-semibold">{fit.rating.toFixed(1)}</span>
+      <span className="text-[10px] text-gold-400/70">for you</span>
+    </span>
   );
 }
