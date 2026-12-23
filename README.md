@@ -153,6 +153,34 @@ Click **Generate recommendations** to run it. Click **Regenerate** for a fresh l
 
 ---
 
+## New data layer (in progress)
+
+The app is being rebuilt (FastAPI + React, see the revamp plan). Phase 1, a new data layer in `core/`, is done and can be used from the command line. The Streamlit app is unaffected: it keeps using its own tables in the same `letterboxd.db`.
+
+What's new:
+- **Full export import:** reads ratings, watched (including unrated), **watchlist**, likes, favourites, diary, reviews and lists from the export ZIP. Only your username and favourite films are read from `profile.csv`.
+- **Richer scraping:** each film page now also gives runtime, poster and backdrop, TMDB/IMDb IDs, release date, studios, countries, languages, and cast in billing order.
+- **Incremental scraping:** only new films, films scraped by an older parser, failed films (up to 3 tries) and community stats older than 30 days are fetched. Every result is saved straight away, so stopping part-way loses nothing.
+- **Safety:** an export older than the data already imported is refused (it would roll back newer ratings) unless `--force` is passed.
+
+The first time `core` opens `letterboxd.db` it adds its own tables and copies across your existing ratings and scraped data.
+
+```bash
+python -m core.cli status                         # counts + how many films need scraping
+python -m core.cli import                         # import newest letterboxd-*.zip from Downloads
+python -m core.cli scrape --limit 5               # test scrape; omit --limit for everything queued
+python -m core.cli watchlist --max-runtime 60     # short films on your watchlist, best rated first
+python -m core.cli check                          # live check that the parser still works (1 request)
+```
+
+Tests (offline, `pip install pytest`):
+
+```bash
+python -m pytest tests -q
+```
+
+---
+
 ## Privacy
 
 All data is stored in a local SQLite database (`letterboxd.db`) on your machine. Nothing is sent to any server other than the OpenAI API when you use the AI features. Your Letterboxd credentials are never touched — the export uses your own browser session.

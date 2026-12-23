@@ -1,5 +1,7 @@
 # Database
 letterboxd.db
+letterboxd.db-wal
+letterboxd.db-shm
 
 # Generated data files
 movies_input.csv
@@ -12,6 +14,7 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .venv/
+.pytest_cache/
 venv/
 
 # Env / secrets

@@ -70,7 +70,7 @@ class LetterboxdScraper:
                         if isinstance(genres, str):
                             genres = [genres]
 
-                        actors = data.get('actors', [])
+                        actors = data.get('actor') or data.get('actors') or []
                         if isinstance(actors, dict):
                             actors = [actors]
                         cast = [a['name'] for a in actors if isinstance(a, dict) and a.get('name')]
@@ -108,8 +108,8 @@ class LetterboxdScraper:
                         if not genres and 'genre' in data:
                             g = data['genre']
                             genres = [g] if isinstance(g, str) else list(g)
-                        if not cast and 'actors' in data:
-                            actors = data['actors']
+                        if not cast and ('actor' in data or 'actors' in data):
+                            actors = data.get('actor') or data.get('actors') or []
                             if isinstance(actors, dict):
                                 actors = [actors]
                             cast = [a['name'] for a in actors if isinstance(a, dict) and a.get('name')]
