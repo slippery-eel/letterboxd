@@ -125,6 +125,37 @@ export interface SummaryRow<L = string> {
   avg_runtime: number | null;
 }
 
+export type AiKind = "taste" | "roast" | "watch_later";
+
+export interface WatchLaterPick {
+  title: string;
+  year: number | null;
+  director: string | null;
+  description: string;
+  why_it_fits: string;
+  id: string | null;
+  on_watchlist: boolean;
+}
+
+export interface AiResult<C = unknown> {
+  created_at: string;
+  model: string;
+  content: C;
+  stale: boolean;
+}
+
+export interface AiStatus {
+  env_key: boolean;
+  model: string;
+  rated: number;
+  min_rated: number;
+  results: {
+    taste: AiResult<string> | null;
+    roast: AiResult<string> | null;
+    watch_later: AiResult<{ picks: WatchLaterPick[]; signals: string }> | null;
+  };
+}
+
 export interface JobSnapshot {
   id: string;
   kind: "scrape" | "import";
@@ -183,6 +214,10 @@ const post = <T>(path: string, body?: unknown) =>
 export const api = {
   stats: () => request<Stats>("/api/stats"),
   overview: () => request<Overview>("/api/overview"),
+  ai: () => request<AiStatus>("/api/ai"),
+  /** The key, if given, goes in a header for this one request; it is never stored. */
+  generateAi: (kind: AiKind, key?: string) =>
+    request<AiResult>(`/api/ai/${kind}`, { method: "POST", headers: key ? { "X-OpenAI-Key": key } : {} }),
   films: (params: Record<string, unknown>) => request<FilmPage>(`/api/films${qs(params)}`),
   film: (id: string) => request<FilmDetail>(`/api/films/${encodeURIComponent(id)}`),
   filters: (scope: Scope) => request<FilterOptions>(`/api/filters${qs({ scope })}`),

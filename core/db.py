@@ -26,7 +26,7 @@ from pathlib import Path
 
 DB_PATH = Path(__file__).resolve().parent.parent / "letterboxd.db"
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3   # 3: ai_results
 
 # Bump when the scraper starts extracting new fields; films scraped by an older parser are
 # then re-queued so they pick up the new fields.
@@ -175,6 +175,15 @@ CREATE TABLE IF NOT EXISTS sync_runs (
     started_at  TEXT NOT NULL,
     finished_at TEXT,
     summary     TEXT                           -- JSON counts
+);
+
+-- Saved AI insights (core/ai.py); newest per kind is shown. The API key is never stored.
+CREATE TABLE IF NOT EXISTS ai_results (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind       TEXT NOT NULL,                  -- taste | roast | watch_later
+    created_at TEXT NOT NULL,
+    model      TEXT NOT NULL,
+    content    TEXT NOT NULL                   -- markdown, or JSON for watch_later
 );
 """
 

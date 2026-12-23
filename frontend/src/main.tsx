@@ -5,9 +5,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "./index.css";
 import { Shell } from "./components/Shell";
 import { LibraryPage } from "./pages/Library";
-import { ComingSoon } from "./pages/ComingSoon";
 import { WatchlistPage } from "./pages/Watchlist";
 import { OverviewPage } from "./pages/Overview";
+import { InsightsPage } from "./pages/Insights";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: false } },
@@ -22,7 +22,7 @@ createRoot(document.getElementById("root")!).render(
             <Route index element={<OverviewPage />} />
             <Route path="library" element={<LibraryPage />} />
             <Route path="watchlist" element={<WatchlistPage />} />
-            <Route path="insights" element={<ComingSoon page="insights" />} />
+            <Route path="insights" element={<InsightsPage />} />
             <Route path="*" element={<LibraryPage />} />
           </Route>
         </Routes>

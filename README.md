@@ -206,7 +206,11 @@ So far it has:
   - **Genres you rate against the grain:** your average minus the crowd's, per genre.
   - **Directors you return to** and **When your films were made** (by decade).
   - Hover any mark for the numbers; click a dot, genre, director or decade to open those films in the Library. Every chart has a table view.
-- **Insights:** placeholder until phase 6.
+- **Insights** (phase 6): Taste profile, Roast and Watch later, the same three AI features as the Streamlit app.
+  - **Key:** uses `OPENAI_API_KEY` if it's set; otherwise paste a key on the page. It's held in that browser tab's memory only and sent with each request; it's never saved.
+  - **Saved results:** each result is saved, so it's still there next time. You'll see a note when you've imported new ratings since.
+  - **Watch later:** shows 12 picks as cards. Any pick already on your watchlist is flagged and opens in the app; the rest link to a Letterboxd search. You can also see the taste signals the picks were chosen from.
+  - **What's sent:** a summary of your ratings (top and bottom films, directors, genres, your profile favourites) goes to OpenAI when you generate.
 
 For live-reload development, run `python run.py --no-browser` and `npm run dev` (in `frontend/`) together, then open http://localhost:5173.
 

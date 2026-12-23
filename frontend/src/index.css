@@ -140,6 +140,12 @@
   from { opacity: 0; }
   to { opacity: 1; }
 }
+.md ul > li { position: relative; padding-left: 1.1rem; }
+.md ul > li::before {
+  content: ""; position: absolute; left: 0; top: 0.78em;
+  width: 0.5rem; height: 1px; background: var(--color-gold-400);
+}
+
 @keyframes grow {
   from { transform: scale(var(--grow-x, 1), var(--grow-y, 1)); }
 }

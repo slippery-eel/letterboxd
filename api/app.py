@@ -18,12 +18,12 @@ import webbrowser
 from pathlib import Path
 from typing import Iterator, Literal
 
-from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from core import db, queries
+from core import ai, db, queries
 from core.jobs import Job, JobBusyError, JobManager, run_import
 from core.scraper import FetchError, FilmPageClient, ParseError
 
@@ -213,6 +213,37 @@ def create_app(db_path: Path | str | None = None, open_browser=webbrowser.open) 
             shutil.rmtree(tmpdir, ignore_errors=True)
             raise HTTPException(409, str(e))
         return started(job)
+
+    # ── AI insights (OpenAI key from the env, or per request; never stored or logged) ──
+
+    @app.get("/api/ai")
+    def ai_status(conn=Depends(get_conn)):
+        rated = conn.execute("SELECT COUNT(*) FROM user_films WHERE rating IS NOT NULL").fetchone()[0]
+        return {"env_key": bool(os.environ.get("OPENAI_API_KEY")), "model": ai.MODEL,
+                "rated": rated, "min_rated": ai.MIN_RATED, "results": ai.latest_results(conn)}
+
+    @app.post("/api/ai/{kind}")
+    def ai_generate(kind: Literal["taste", "roast", "watch_later"], conn=Depends(get_conn),
+                    x_openai_key: str | None = Header(default=None)):
+        key = (x_openai_key or "").strip() or os.environ.get("OPENAI_API_KEY")
+        if not key:
+            raise HTTPException(400, "Add an OpenAI API key to generate insights.")
+        try:
+            import openai
+        except ImportError:
+            raise HTTPException(500, "The openai package isn't installed (pip install -r requirements.txt).")
+        gen = {"taste": ai.generate_taste, "roast": ai.generate_roast, "watch_later": ai.generate_watch_later}[kind]
+        try:
+            content = gen(conn, key)
+        except ai.NotEnoughRatings as e:
+            raise HTTPException(400, str(e))
+        except openai.AuthenticationError:
+            raise HTTPException(401, "OpenAI rejected that API key.")
+        except openai.RateLimitError:
+            raise HTTPException(429, "OpenAI rate limit or quota reached. Try again shortly, or check your billing.")
+        except (openai.APIError, RuntimeError) as e:
+            raise HTTPException(502, f"OpenAI request failed: {getattr(e, 'message', None) or e}")
+        return ai.save_result(conn, kind, content)
 
     @app.get("/api/jobs/active")
     def active_job():
