@@ -78,16 +78,24 @@ function Hero({ o }: { o: Overview }) {
       <h1 className="display mt-4 text-6xl leading-[0.95] text-fog-50 md:text-7xl">A life in the dark</h1>
       <div className="mt-10 flex flex-wrap items-end gap-x-6 gap-y-2">
         <p className="text-[64px] font-semibold leading-none tracking-[-0.03em] text-fog-50 md:text-[84px]">
-          {o.watched.hours.toLocaleString()}
+          {(o.watched.runtime_known ? o.watched.hours : o.watched.count).toLocaleString()}
         </p>
-        <p className="pb-2 text-[15px] leading-snug text-fog-400">
-          hours in front of a screen
-          <br />
-          <span className="text-fog-500">
-            across {o.watched.count.toLocaleString()} films watched
-            {o.watched.runtime_known < o.watched.count && ` (runtime known for ${o.watched.runtime_known.toLocaleString()})`}
-          </span>
-        </p>
+        {o.watched.runtime_known ? (
+          <p className="pb-2 text-[15px] leading-snug text-fog-400">
+            hours in front of a screen
+            <br />
+            <span className="text-fog-500">
+              across {o.watched.count.toLocaleString()} films watched
+              {o.watched.runtime_known < o.watched.count && ` (runtime known for ${o.watched.runtime_known.toLocaleString()})`}
+            </span>
+          </p>
+        ) : (
+          <p className="pb-2 text-[15px] leading-snug text-fog-400">
+            films watched
+            <br />
+            <span className="text-fog-500">Fetch film details in the sidebar to count the hours.</span>
+          </p>
+        )}
       </div>
       <dl className="mt-10 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-white/[0.06] bg-white/[0.06] md:grid-cols-4">
         {tiles.map((t) => (

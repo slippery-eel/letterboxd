@@ -24,10 +24,10 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from core import ai, db, queries
+from core.importer import EXPORT_URL
 from core.jobs import Job, JobBusyError, JobManager, run_import
 from core.scraper import FetchError, FilmPageClient, ParseError
 
-EXPORT_URL = "https://letterboxd.com/user/exportdata/"
 FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 MAX_UPLOAD_BYTES = 200 * 1024 * 1024
 TERMINAL = {"done", "cancelled", "failed"}

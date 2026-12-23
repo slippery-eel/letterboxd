@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 
 from core import db
-from core.importer import StaleExportError, import_export, latest_export_zip
+from core.importer import EXPORT_URL, StaleExportError, import_export, latest_export_zip
 from core.jobs import Job, run_scrape
 from core.scraper import check_live
 
@@ -30,6 +30,28 @@ def _print_progress(job: Job, stop: threading.Event) -> None:
         eta = f" · ~{s['eta_s'] // 60}m{s['eta_s'] % 60:02d}s left" if s["eta_s"] is not None else ""
         print(f"\r[{s['done']}/{s['total']}] ok {s['ok']} · failed {s['failed']}{eta} · "
               f"{(s['current'] or '')[:40]:<40}", end="", flush=True)
+
+
+def _wait_for_new_export(timeout: int = 300) -> Path | None:
+    """Open the export page in the real browser, then wait for a new ZIP to settle in Downloads."""
+    import webbrowser
+
+    before = latest_export_zip()
+    since = before.stat().st_mtime if before else 0
+    webbrowser.open(EXPORT_URL)
+    print(f"Opened {EXPORT_URL}. Click Export in your browser; waiting for the ZIP in Downloads…")
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        z = latest_export_zip()
+        if z and z.stat().st_mtime > since:
+            size = -1
+            while size != z.stat().st_size:   # still downloading?
+                size = z.stat().st_size
+                time.sleep(1)
+            return z
+        time.sleep(1)
+    print("No new export arrived within 5 minutes.")
+    return None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -43,6 +65,8 @@ def main(argv: list[str] | None = None) -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status")
     pi = sub.add_parser("import"); pi.add_argument("zip", nargs="?", type=Path); pi.add_argument("--force", action="store_true")
+    pi.add_argument("--sync", action="store_true",
+                    help="open Letterboxd's export page in your browser and import the ZIP once it downloads")
     ps = sub.add_parser("scrape")
     ps.add_argument("--limit", type=int); ps.add_argument("--no-stale", action="store_true")
     ps.add_argument("--full", action="store_true", help="re-queue every film")
@@ -64,7 +88,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "status":
         print(json.dumps(db.stats(conn), indent=2))
     elif a.cmd == "import":
-        zip_path = a.zip or latest_export_zip()
+        zip_path = a.zip or (_wait_for_new_export() if a.sync else latest_export_zip())
         if not zip_path:
             print("No letterboxd-*.zip found in Downloads"); return 1
         try:

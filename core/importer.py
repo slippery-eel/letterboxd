@@ -38,6 +38,11 @@ class ExportData:
     lists: list[dict] = field(default_factory=list)        # {list_id, name, ..., films: [...]}
 
 
+# Letterboxd blocks headless browsers (Cloudflare), so the export is always requested in the
+# user's own browser, signed in as themselves; we only watch Downloads for the ZIP.
+EXPORT_URL = "https://letterboxd.com/user/exportdata/"
+
+
 def latest_export_zip(folder: Path = DOWNLOADS_DIR) -> Path | None:
     zips = sorted(folder.glob("letterboxd-*.zip"), key=lambda p: p.stat().st_mtime)
     return zips[-1] if zips else None

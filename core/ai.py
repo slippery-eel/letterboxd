@@ -1,7 +1,6 @@
 """AI insights over the new tables: taste profile, roast, and Watch Later picks (GPT-4o-mini).
 
-Same prompts and settings as the Streamlit-era `ai_summary.py` (which still reads the legacy
-tables until phase 7), with these changes:
+Same prompts and settings as the retired Streamlit app's `ai_summary.py`, with these changes:
   * reads `films` / `user_films` / `film_genres` / `film_people`, and adds your profile favourites;
   * Watch Later uses JSON mode and returns structured picks, flagging any already on your watchlist;
   * results are saved in `ai_results` so they survive a reload. The API key never is.
@@ -172,7 +171,7 @@ def data_section(d: dict) -> str:
 {_fmt_simple(d['underrated'], "title", ["my_rating", "average_rating", "rating_difference"])}"""
 
 
-# ── Prompts (unchanged from ai_summary.py) ───────────────────────────────────
+# ── Prompts (as in the Streamlit app) ───────────────────────────────────────
 
 TASTE_SYSTEM = ("You write film taste profiles for Letterboxd users — smart, warm, and specific. "
                 "You sound like someone who loves film and has actually seen these movies, not a summariser. "

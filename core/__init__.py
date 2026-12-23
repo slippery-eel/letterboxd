@@ -1,5 +1,5 @@
-"""Data layer for the revamped app: schema, export import, film-page scraping and background jobs.
+"""Data layer: schema, export import, film-page scraping, fit score, AI insights and jobs.
 
-Lives alongside the legacy Streamlit modules (db.py, letterboxd_scraper.py), which keep using
-their own `movies*` tables until the Streamlit app is retired.
+The retired Streamlit app's `movies*` tables may still sit in an older letterboxd.db; they are
+copied once on first connect (core.db._copy_legacy) and otherwise unused.
 """
