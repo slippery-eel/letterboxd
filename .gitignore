@@ -2,6 +2,7 @@
 letterboxd.db
 letterboxd.db-wal
 letterboxd.db-shm
+letterboxd.db.bak
 
 # Generated data files
 movies_input.csv
