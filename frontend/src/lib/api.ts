@@ -4,7 +4,7 @@
 export type Scope = "rated" | "watched" | "watchlist" | "liked" | "favorites" | "all";
 export type Popularity = "niche" | "emerging" | "mainstream" | "hit" | "blockbuster";
 export type SortKey =
-  | "title" | "year" | "rating" | "avg_rating" | "diff" | "rating_count"
+  | "title" | "year" | "rating" | "avg_rating" | "diff" | "rating_count" | "popularity"
   | "runtime" | "added" | "rated_at" | "watched_at" | "fit" | "genre" | "lead";
 export type Kind = "film" | "series";
 
@@ -38,6 +38,7 @@ export interface Film {
   languages: string[];
   avg_rating: number | null;
   rating_count: number | null;
+  popularity_score: number | null;
   review_count: number | null;
   popularity: Popularity | null;
   scrape_status: "ok" | "failed" | "pending";

@@ -101,6 +101,15 @@ def test_sort_by_genre_and_lead_actor(setup):
             assert r.status_code == 200 and r.json()["total"] >= 1
 
 
+def test_popularity_score_and_sort(setup):
+    from core.queries import popularity_score
+    assert popularity_score(1000, 100) == 1500 and popularity_score(None, 5) is None
+    client, _, _ = setup
+    items = client.get("/api/films?scope=all&sort=popularity&order=desc").json()["items"]
+    scores = [f["popularity_score"] for f in items if f["popularity_score"] is not None]
+    assert scores and scores == sorted(scores, reverse=True)
+
+
 def test_filters_combine(setup):
     client, _, _ = setup
     q = lambda **p: [f["title"] for f in client.get("/api/films", params={"scope": "all", "sort": "title", **p}).json()["items"]]  # noqa: E731

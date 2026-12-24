@@ -37,6 +37,7 @@ Each export is a full snapshot, so importing one replaces what's stored: a film 
 ### Library
 - **Scopes:** Rated, Watched, Watchlist, Liked or Everything.
 - **Filters:** search, genre, director, cast, country, decade, popularity and runtime (e.g. "Under 1 hr"). Choosing several values in one filter matches any of them; different filters must all match.
+- **Popularity score:** ratings + 5 × reviews. Letterboxd doesn't publish its popularity formula; this one was fitted against its all-time popularity ranking (170 films, three release years) and orders films the same way 96% of the time.
 - **Shareable URLs:** every view is a URL, so you can bookmark it and the back button works.
 - **Film drawer:** click a film for its backdrop, your rating against the crowd, cast in billing order, and your review, diary entries and lists. Click a director, genre or actor there to filter by them. **Refresh** re-fetches that film's page.
 

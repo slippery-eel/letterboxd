@@ -127,6 +127,7 @@ const COLUMNS: Column[] = [
   { key: "avg", label: "Crowd", sort: "avg_rating", width: 72, align: "right", render: (f) => <span className="num text-fog-200">{fmtRating(f.avg_rating)}</span> },
   { key: "diff", label: "Δ", sort: "diff", width: 64, align: "right", hideFor: ["watchlist"], render: (f) => <DiffBadge diff={f.diff} className="text-[13px]" /> },
   { key: "count", label: "Ratings", sort: "rating_count", width: 80, align: "right", render: (f) => <span className="num text-fog-400">{compact(f.rating_count)}</span> },
+  { key: "pop", label: "Popularity", sort: "popularity", width: 96, align: "right", render: (f) => <span className="num text-fog-300" title="Ratings + 5 × reviews">{compact(f.popularity_score)}</span> },
   { key: "runtime", label: "Runtime", sort: "runtime", width: 84, align: "right", render: (f) => <span className="num text-fog-400">{runtime(f.runtime_min) ?? "—"}</span> },
   { key: "genres", label: "Genres", sort: "genre", width: 190, render: (f) => <span className="block truncate text-fog-400">{[...f.genres].sort().join(", ")}</span> },
   { key: "cast", label: "Starring", sort: "lead", width: 210, render: (f) => <span className="block truncate text-fog-500">{f.cast.slice(0, 3).join(", ")}</span> },
