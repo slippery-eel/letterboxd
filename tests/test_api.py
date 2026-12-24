@@ -110,6 +110,14 @@ def test_popularity_score_and_sort(setup):
     assert scores and scores == sorted(scores, reverse=True)
 
 
+def test_rating_vs_popularity_gap(setup):
+    client, _, _ = setup
+    items = client.get("/api/films?scope=rated&sort=pop_gap&order=desc").json()["items"]
+    gaps = [f["pop_gap"] for f in items if f["pop_gap"] is not None]
+    assert gaps and gaps == sorted(gaps, reverse=True) and all(-100 <= g <= 100 for g in gaps)
+    assert all(f["pop_gap"] is None for f in items if f["rating"] is None)
+
+
 def test_filters_combine(setup):
     client, _, _ = setup
     q = lambda **p: [f["title"] for f in client.get("/api/films", params={"scope": "all", "sort": "title", **p}).json()["items"]]  # noqa: E731

@@ -3,7 +3,7 @@ import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import clsx from "clsx";
 import { ArrowDown, ArrowUp, ArrowUpDown, Heart } from "lucide-react";
 import type { Film, Scope, SortKey } from "../lib/api";
-import { compact, rating as fmtRating, runtime } from "../lib/format";
+import { compact, gapTone, rating as fmtRating, runtime } from "../lib/format";
 import { DiffBadge, FitBadge, Poster, Stars } from "./ui";
 
 interface ViewProps {
@@ -95,6 +95,7 @@ interface Column {
   sort: SortKey;
   width: number;
   align?: "right";
+  hint?: string;
   hideFor?: Scope[];
   render: (f: Film) => ReactNode;
 }
@@ -126,6 +127,15 @@ const COLUMNS: Column[] = [
   },
   { key: "avg", label: "Crowd", sort: "avg_rating", width: 72, align: "right", render: (f) => <span className="num text-fog-200">{fmtRating(f.avg_rating)}</span> },
   { key: "diff", label: "Δ", sort: "diff", width: 64, align: "right", hideFor: ["watchlist"], render: (f) => <DiffBadge diff={f.diff} className="text-[13px]" /> },
+  {
+    key: "popgap", label: "Pop Δ", sort: "pop_gap", width: 88, align: "right", hideFor: ["watchlist"],
+    hint: "Your rating vs popularity: + you rate it higher than its popularity suggests (underrated), − lower (overrated)",
+    render: (f) => f.pop_gap == null ? <span className="text-fog-600">—</span> : (
+      <span className={clsx("num text-[13px] font-medium", gapTone(f.pop_gap))} title={f.pop_gap > 0 ? "Underrated: you rate it above its popularity" : "Overrated: you rate it below its popularity"}>
+        {f.pop_gap > 0 ? "+" : f.pop_gap < 0 ? "−" : ""}{Math.abs(f.pop_gap)}
+      </span>
+    ),
+  },
   { key: "count", label: "Ratings", sort: "rating_count", width: 80, align: "right", render: (f) => <span className="num text-fog-400">{compact(f.rating_count)}</span> },
   { key: "pop", label: "Popularity", sort: "popularity", width: 96, align: "right", render: (f) => <span className="num text-fog-300" title="Ratings + 5 × reviews">{compact(f.popularity_score)}</span> },
   { key: "runtime", label: "Runtime", sort: "runtime", width: 84, align: "right", render: (f) => <span className="num text-fog-400">{runtime(f.runtime_min) ?? "—"}</span> },
@@ -163,9 +173,9 @@ export function FilmTable({
                 <th key={c.key} className={clsx("px-3 py-2 font-normal first:pl-4", c.align === "right" ? "text-right" : "text-left")} aria-sort={active ? (order === "asc" ? "ascending" : "descending") : undefined}>
                   <button
                     onClick={() => onSort(c.sort)}
-                    title={`Sort by ${c.label === "Δ" ? "you vs crowd" : c.label.toLowerCase()}`}
+                    title={c.hint ?? `Sort by ${c.label === "Δ" ? "you vs crowd" : c.label.toLowerCase()}`}
                     className={clsx(
-                      "eyebrow group/h -mx-1.5 inline-flex items-center gap-1 rounded px-1.5 py-1 hover:bg-white/[0.04] hover:text-fog-100",
+                      "eyebrow group/h -mx-1.5 inline-flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-1 hover:bg-white/[0.04] hover:text-fog-100",
                       c.align === "right" && "flex-row-reverse",
                       active && "text-gold-300",
                     )}

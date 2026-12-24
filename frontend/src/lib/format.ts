@@ -34,6 +34,13 @@ export const duration = (secs: number | null | undefined) => {
 };
 
 /** Diff colour: gold when you rated above the crowd, frost below. Intensity scales with size. */
+/** Tone for the rating-vs-popularity gap (percentile points). */
+export const gapTone = (g: number | null | undefined) => {
+  if (g == null || Math.abs(g) < 20) return "text-fog-400";
+  if (g > 0) return g >= 50 ? "text-gold-300" : "text-gold-400/90";
+  return g <= -50 ? "text-frost-300" : "text-frost-400/90";
+};
+
 export const diffTone = (d: number | null | undefined) => {
   if (d == null || Math.abs(d) < 0.25) return "text-fog-400";
   if (d > 0) return d >= 1 ? "text-gold-300" : "text-gold-400/90";

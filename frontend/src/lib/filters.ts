@@ -35,6 +35,7 @@ export const SORTS: { value: SortKey; label: string; scopes?: Scope[]; defaultOr
   { value: "rating", label: "Your rating", defaultOrder: "desc" },
   { value: "avg_rating", label: "Community rating", defaultOrder: "desc" },
   { value: "diff", label: "You vs crowd", defaultOrder: "desc" },
+  { value: "pop_gap", label: "You vs popularity", defaultOrder: "desc" },
   { value: "popularity", label: "Popularity", defaultOrder: "desc" },
   { value: "rating_count", label: "Number of ratings", defaultOrder: "desc" },
   { value: "runtime", label: "Runtime", defaultOrder: "asc" },

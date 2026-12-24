@@ -42,6 +42,7 @@ SORTS = {
     "diff":         "(u.rating - f.avg_rating)",
     "rating_count": "f.rating_count",
     "popularity":   "f.rating_count + 5 * COALESCE(f.review_count, 0)",   # = popularity_score()
+    "pop_gap":      "pg.pop_gap",
     "runtime":      "f.runtime_min",
     "added":        "u.watchlist_added_at",
     "rated_at":     "u.rated_at",
@@ -86,6 +87,25 @@ def popularity_score(rating_count: int | None, review_count: int | None) -> int 
     if rating_count is None:
         return None
     return rating_count + POPULARITY_REVIEW_WEIGHT * (review_count or 0)
+
+
+# Rating vs popularity: where a film sits among your ratings minus where it sits in popularity,
+# both as percentiles over every film you've rated that has a popularity score (ties share
+# the middle percentile). +60 = you rate it far higher than its popularity would suggest
+# (underrated); -60 = popular but you rate it low (overrated). Same scale for every filter.
+_POP_GAP_CTE = """
+WITH pr AS (
+    SELECT u.film_id, u.rating, f.rating_count + 5 * COALESCE(f.review_count, 0) AS pop
+    FROM user_films u JOIN films f ON f.film_id = u.film_id
+    WHERE u.rating IS NOT NULL AND f.rating_count IS NOT NULL
+), pg AS (
+    SELECT film_id, CAST(ROUND(100.0 * (
+             (RANK() OVER (ORDER BY rating) - 1 + (COUNT(*) OVER (PARTITION BY rating) - 1) / 2.0)
+           - (RANK() OVER (ORDER BY pop)    - 1 + (COUNT(*) OVER (PARTITION BY pop)    - 1) / 2.0)
+         ) / CASE WHEN COUNT(*) OVER () > 1 THEN COUNT(*) OVER () - 1 ELSE 1 END) AS INTEGER) AS pop_gap
+    FROM pr
+)
+"""
 
 
 def popularity_tier(rating_count: int | None) -> str | None:
@@ -255,11 +275,11 @@ def list_films(conn: sqlite3.Connection, flt: FilmFilters, sort: str = "title", 
         raise ValueError(f"Unknown sort {sort!r}; expected one of {sorted(SORTS)}")
     direction = "DESC" if order.lower() == "desc" else "ASC"
     where, params = _where(flt)
-    base = f"FROM films f JOIN user_films u ON u.film_id = f.film_id WHERE {where}"
-    total = conn.execute(f"SELECT COUNT(*) {base}", params).fetchone()[0]
+    base = f"FROM films f JOIN user_films u ON u.film_id = f.film_id LEFT JOIN pg ON pg.film_id = f.film_id WHERE {where}"
+    total = conn.execute(f"{_POP_GAP_CTE} SELECT COUNT(*) {base}", params).fetchone()[0]
     by_fit = sort == "fit"
     order_sql = "f.title COLLATE NOCASE" if by_fit else f"{SORTS[sort]} {direction} NULLS LAST, f.title COLLATE NOCASE"
-    sql = f"SELECT {_FILM_COLUMNS} {base} ORDER BY {order_sql}"
+    sql = f"{_POP_GAP_CTE} SELECT {_FILM_COLUMNS}, pg.pop_gap {base} ORDER BY {order_sql}"
     page_params = list(params)
     if limit is not None and not by_fit:
         sql += " LIMIT ? OFFSET ?"
@@ -281,8 +301,9 @@ def list_films(conn: sqlite3.Connection, flt: FilmFilters, sort: str = "title", 
 
 
 def get_film(conn: sqlite3.Connection, film_id: str) -> dict | None:
-    row = conn.execute(f"""
-        SELECT {_FILM_COLUMNS} FROM films f LEFT JOIN user_films u ON u.film_id = f.film_id
+    row = conn.execute(f"""{_POP_GAP_CTE}
+        SELECT {_FILM_COLUMNS}, pg.pop_gap FROM films f LEFT JOIN user_films u ON u.film_id = f.film_id
+        LEFT JOIN pg ON pg.film_id = f.film_id
         WHERE f.film_id = ?""", (film_id,)).fetchone()
     if row is None:
         return None
